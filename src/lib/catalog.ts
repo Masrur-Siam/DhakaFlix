@@ -1,0 +1,249 @@
+import { getSettings } from './storage';
+import type { CatalogData, CatalogItem, HomeCatalogData, SeasonGroup } from '../types';
+
+export const DEFAULT_SERVERS: Record<string, string> = {
+  '7': 'http://172.16.50.7',
+  '10': 'http://172.16.50.10',
+  '12': 'http://172.16.50.12',
+  '14': 'http://172.16.50.14',
+};
+
+let homeCache: HomeCatalogData | null = null;
+let catalogCache: CatalogData | null = null;
+let catalogPromise: Promise<CatalogData> | null = null;
+const categoryCache = new Map<string, CatalogItem[]>();
+const categoryPromiseCache = new Map<string, Promise<CatalogItem[]>>();
+const bucketCache = new Map<number, Record<string, SeasonGroup[]>>();
+const bucketPromiseCache = new Map<number, Promise<Record<string, SeasonGroup[]>>>();
+
+export interface ProbeAudioTrack {
+  audioIndex: number;
+  streamIndex: number;
+  language: string;
+  label: string;
+  codec: string;
+  channels: number;
+  isDefault: boolean;
+}
+
+export interface ProbeSubTrack {
+  subIndex: number;
+  streamIndex: number;
+  language: string;
+  label: string;
+  codec: string;
+  frames?: number;
+  isForced?: boolean;
+}
+
+export interface ProbeResult {
+  ok: boolean;
+  duration?: number;
+  videoCodec?: string;
+  audioTracks?: ProbeAudioTrack[];
+  subtitleTracks?: ProbeSubTrack[];
+}
+
+const probePromiseCache = new Map<string, Promise<ProbeResult | null>>();
+
+export function prefetchProbeMedia(apiBase: string, serverKey: string, relPath: string): Promise<ProbeResult | null> {
+  const key = `${apiBase}|${serverKey}|${relPath}`;
+  const existing = probePromiseCache.get(key);
+  if (existing) return existing;
+
+  const p = fetch(
+    `${apiBase}/api/probe?server=${encodeURIComponent(serverKey)}&path=${encodeURIComponent(relPath)}`
+  )
+    .then((r) => (r.ok ? (r.json() as Promise<ProbeResult>) : null))
+    .catch(() => null);
+
+  probePromiseCache.set(key, p);
+  p.then((res) => {
+    if (!res?.ok) probePromiseCache.delete(key);
+  });
+  return p;
+}
+
+export async function loadHomeCatalog(): Promise<HomeCatalogData> {
+  if (homeCache) return homeCache;
+  const res = await fetch('/data/home.json');
+  if (!res.ok) {
+    throw new Error(`Failed to load home catalog (${res.status})`);
+  }
+  const data = (await res.json()) as HomeCatalogData;
+  homeCache = data;
+  return data;
+}
+
+export async function loadCategoryItems(categoryId: string): Promise<CatalogItem[]> {
+  const cached = categoryCache.get(categoryId);
+  if (cached) return cached;
+  if (catalogCache) {
+    const filtered = catalogCache.items.filter((i) => i.c === categoryId);
+    categoryCache.set(categoryId, filtered);
+    return filtered;
+  }
+  let pending = categoryPromiseCache.get(categoryId);
+  if (!pending) {
+    pending = fetch(`/data/cat-${encodeURIComponent(categoryId)}.json`).then(async (res) => {
+      if (!res.ok) throw new Error(`Failed to load category (${res.status})`);
+      const data = (await res.json()) as { id: string; items: CatalogItem[] };
+      return data.items;
+    });
+    categoryPromiseCache.set(categoryId, pending);
+  }
+  const items = await pending;
+  categoryCache.set(categoryId, items);
+  return items;
+}
+
+export async function loadCatalog(): Promise<CatalogData> {
+  if (catalogCache) return catalogCache;
+  if (!catalogPromise) {
+    catalogPromise = fetch('/data/catalog.json').then(async (res) => {
+      if (!res.ok) {
+        throw new Error(`Failed to load catalog (${res.status})`);
+      }
+      return (await res.json()) as CatalogData;
+    });
+  }
+  catalogCache = await catalogPromise;
+  return catalogCache;
+}
+
+export function prefetchSeriesEpisodes(item: CatalogItem): void {
+  if (item.k !== 'series' || item.bk === undefined) return;
+  if (bucketCache.has(item.bk) || bucketPromiseCache.has(item.bk)) return;
+  loadSeriesEpisodes(item).catch(() => {});
+}
+
+export async function loadSeriesEpisodes(item: CatalogItem): Promise<SeasonGroup[]> {
+  if (item.k !== 'series' || item.bk === undefined) return [];
+  let bucket = bucketCache.get(item.bk);
+  if (!bucket) {
+    let pending = bucketPromiseCache.get(item.bk);
+    if (!pending) {
+      pending = fetch(`/data/episodes-${item.bk}.json`).then(async (res) => {
+        if (!res.ok) throw new Error(`Failed to load episode data (${res.status})`);
+        return (await res.json()) as Record<string, SeasonGroup[]>;
+      });
+      bucketPromiseCache.set(item.bk, pending);
+    }
+    bucket = await pending;
+    bucketCache.set(item.bk, bucket);
+  }
+  return bucket[item.id] ?? [];
+}
+
+export function resolveItemPath(itemDir: string, relOrAbs?: string): string {
+  if (!relOrAbs) return '';
+  if (relOrAbs.startsWith('http://') || relOrAbs.startsWith('https://') || relOrAbs.startsWith('/')) {
+    return relOrAbs;
+  }
+  const cleanDir = itemDir.endsWith('/') ? itemDir : `${itemDir}/`;
+  return `${cleanDir}${relOrAbs}`;
+}
+
+export function buildMediaUrl(
+  serverKey: string,
+  relOrAbs?: string,
+  servers: Record<string, string> = DEFAULT_SERVERS,
+  itemDir = ''
+): string {
+  if (!relOrAbs) return '';
+  if (relOrAbs.startsWith('http://') || relOrAbs.startsWith('https://')) return relOrAbs;
+  const resolvedPath = itemDir ? resolveItemPath(itemDir, relOrAbs) : relOrAbs;
+  const cleanPath = resolvedPath.startsWith('/') ? resolvedPath : `/${resolvedPath}`;
+
+  if (typeof window !== 'undefined') {
+    const settings = getSettings();
+    const proxyBase = settings.customProxyUrl.trim().replace(/\/$/, '');
+    if (proxyBase) {
+      return `${proxyBase}/proxy/${serverKey}${cleanPath}`;
+    }
+    if (settings.useLocalProxy && window.location.protocol === 'http:') {
+      return `/proxy/${serverKey}${cleanPath}`;
+    }
+  }
+
+  const base = (servers[serverKey] || DEFAULT_SERVERS[serverKey] || 'http://172.16.50.7').replace(/\/$/, '');
+  return `${base}${cleanPath}`;
+}
+
+export function extractAudioHints(rawName: string): string[] {
+  const hints: string[] = [];
+  const candidates = [
+    'Hindi',
+    'English',
+    'Bengali',
+    'Bangla',
+    'Tamil',
+    'Telugu',
+    'Malayalam',
+    'Kannada',
+    'Korean',
+    'Japanese',
+    'Dual Audio',
+    'Multi Audio',
+  ];
+  for (const c of candidates) {
+    if (new RegExp(`\\b${c}\\b`, 'i').test(rawName)) {
+      hints.push(c);
+    }
+  }
+  return hints;
+}
+
+export function getRawFolderName(item: CatalogItem): string {
+  try {
+    const segs = item.d.split('/').filter(Boolean);
+    return decodeURIComponent(segs[segs.length - 1] || item.t);
+  } catch {
+    return item.t;
+  }
+}
+
+export function formatBytes(bytes: number): string {
+  if (!bytes || bytes <= 0) return '—';
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let idx = 0;
+  let val = bytes;
+  while (val >= 1024 && idx < units.length - 1) {
+    val /= 1024;
+    idx++;
+  }
+  return `${val >= 100 || idx === 0 ? Math.round(val) : val.toFixed(2)} ${units[idx]}`;
+}
+
+export function formatDuration(seconds: number): string {
+  if (!seconds || !Number.isFinite(seconds) || seconds < 0) return '0:00';
+  const s = Math.floor(seconds);
+  const hrs = Math.floor(s / 3600);
+  const mins = Math.floor((s % 3600) / 60);
+  const secs = s % 60;
+  if (hrs > 0) {
+    return `${hrs}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  }
+  return `${mins}:${String(secs).padStart(2, '0')}`;
+}
+
+export function cleanEpisodeName(filename: string): string {
+  return filename
+    .replace(/\.(mkv|mp4|avi|m4v|webm|mov|ts|flv|wmv|mpg|mpeg)$/i, '')
+    .replace(/\./g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function getVlcUrl(httpUrl: string): string {
+  return `vlc://${httpUrl}`;
+}
+
+export function getMxPlayerIntentUrl(httpUrl: string, title: string): string {
+  const encodedTitle = encodeURIComponent(title);
+  return `intent:${httpUrl}#Intent;package=com.mxtech.videoplayer.ad;S.title=${encodedTitle};end`;
+}
+
+export function isHttpsOrigin(): boolean {
+  return typeof window !== 'undefined' && window.location.protocol === 'https:';
+}
