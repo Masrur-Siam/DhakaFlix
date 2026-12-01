@@ -31,15 +31,23 @@ Below are the zero-browser-settings ways to run smoothly on **PC** and **Mobile*
 
 ---
 
-## Running on PC (Zero Browser Settings)
+## Running on PC (With or Without a Server)
 
-### Option A: 1-Click Local Launcher (Recommended for PC)
-Double-click **`Start-DhakaFlix.bat`** (or run `npm run dev` in a terminal).
-- Opens `http://localhost:5173/` automatically with zero HTTPS mixed-content blocking and full FFmpeg MKV / Dual Audio / Subtitle support.
-- Starts `scripts/media-proxy.mjs` on port `8787` with `Access-Control-Allow-Private-Network: true`.
+### Option A: Zero-Server Mode on PC (`Start-PC-Direct.bat`)
+No Node.js proxy or FFmpeg server needed at runtime. Double-click **`Start-PC-Direct.bat`** (uses Windows' built-in PowerShell HTTP server on `http://localhost:8080/`).
+- Because it serves over plain `http://`, browsers do **not** block `172.16.50.x` posters or direct H.264/MP4 streams.
+- The frontend auto-detects that no Node `/health` proxy is active and connects directly to `172.16.50.x` (use **Open in VLC** / **Direct Tab** for unsupported HEVC/AC3 MKV codecs).
 
-### Option B: Auto-Bridge on Vercel HTTPS (`https://...vercel.app`)
-When **`Start-DhakaFlix.bat`** or **`npm run proxy`** is running on your PC, visiting your Vercel HTTPS site from the same PC **automatically detects** the local loopback proxy (`http://127.0.0.1:8787` or `http://localhost:5173`) and streams all posters, MKVs, Dual Audio, and subtitles with **no browser settings changes required** *(if Chrome prompts for Local Network Access the first time, click Allow)*.
+### Option B: Vercel 24/7 Even When Your Server PC is OFF
+All **39,554+ movies & series**, Search, My List, and Watch History run 100% from static CDN JSON files on Vercel even when your PC is completely turned off:
+- **On PC Browser (No Server Needed):** Click the address-bar icon → **Site settings → Insecure content → Allow** once, then reload to load posters and browser-compatible streams straight from `172.16.50.x`. Use **Play in Direct Tab** or **Open in VLC Player** for HEVC/AC3 MKVs.
+- **On Android / iOS (PC Off):** Tap **MX Player** or **Open in VLC Player** inside any movie/series detail card to stream MKV & dual-audio tracks directly over ISP Wi-Fi.
+- Look for the in-app **Setup Guide** button (header & footer) and embedded **GitHub Repository** links (`https://github.com/Masrur-Siam/DhakaFlix`) for interactive instructions right inside the website.
+
+### Option C: Full FFmpeg Engine (`Start-DhakaFlix.bat` / `npm run dev`)
+Double-click **`Start-DhakaFlix.bat`** (or run `npm run dev`).
+- Opens `http://localhost:5173/` automatically with full FFmpeg MKV Dual Audio switching, progressive WebVTT subtitle extraction, and mobile/PC H.264 transcoding.
+- Also enables the **Auto Loopback Bridge** on port `8787`/`5173` (`Access-Control-Allow-Private-Network: true`), so visiting your Vercel HTTPS site on the same PC auto-connects with zero browser settings *(click Allow if Chrome prompts for Local Network Access the first time)*.
 
 ---
 

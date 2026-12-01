@@ -1,6 +1,8 @@
 import { getSettings } from './storage';
 import type { CatalogData, CatalogItem, HomeCatalogData, SeasonGroup } from '../types';
 
+export const GITHUB_REPO_URL = 'https://github.com/Masrur-Siam/DhakaFlix';
+
 export const DEFAULT_SERVERS: Record<string, string> = {
   '7': 'http://172.16.50.7',
   '10': 'http://172.16.50.10',
@@ -154,6 +156,7 @@ const LOCAL_BRIDGE_CANDIDATES = [
 ];
 
 let detectedLocalBridge: string | null = null;
+let sameOriginProxyActive = false;
 let bridgeProbePromise: Promise<string | null> | null = null;
 const bridgeListeners = new Set<() => void>();
 
@@ -165,31 +168,50 @@ export function subscribeLocalBridge(cb: () => void): () => void {
 }
 
 export function getDetectedLocalBridge(): string | null {
-  return detectedLocalBridge;
+  return sameOriginProxyActive ? '' : detectedLocalBridge;
+}
+
+async function checkHealthEndpoint(url: string, mode: RequestMode): Promise<boolean> {
+  const ctrl = new AbortController();
+  const timer = window.setTimeout(() => ctrl.abort(), 900);
+  try {
+    const res = await fetch(url, { signal: ctrl.signal, mode });
+    const ctype = res.headers.get('content-type') || '';
+    if (!res.ok || !ctype.includes('application/json')) return false;
+    const data = (await res.json()) as { ok?: boolean };
+    return Boolean(data?.ok);
+  } catch {
+    return false;
+  } finally {
+    window.clearTimeout(timer);
+  }
 }
 
 export async function detectLocalProxyBridge(force = false): Promise<string | null> {
   if (typeof window === 'undefined') return null;
-  if (!isHttpsOrigin()) return '';
+  if (!force && sameOriginProxyActive) return '';
   if (!force && detectedLocalBridge) return detectedLocalBridge;
   if (bridgeProbePromise && !force) return bridgeProbePromise;
 
   bridgeProbePromise = (async () => {
-    const checks = LOCAL_BRIDGE_CANDIDATES.map(async (origin) => {
-      const ctrl = new AbortController();
-      const timer = window.setTimeout(() => ctrl.abort(), 950);
-      try {
-        const res = await fetch(`${origin}/health`, {
-          signal: ctrl.signal,
-          mode: 'cors',
-        });
-        if (!res.ok) throw new Error('not ok');
-        const data = (await res.json()) as { ok?: boolean };
-        if (!data?.ok) throw new Error('invalid health');
-        return origin;
-      } finally {
-        window.clearTimeout(timer);
+    // 1. On HTTP origins, check whether same-origin Node/Vite media-proxy is active (vs pure static HTTP server)
+    if (!isHttpsOrigin()) {
+      const hasSameOrigin = await checkHealthEndpoint('/health', 'same-origin');
+      if (hasSameOrigin) {
+        const changed = !sameOriginProxyActive;
+        sameOriginProxyActive = true;
+        if (changed) bridgeListeners.forEach((cb) => cb());
+        bridgeProbePromise = null;
+        return '';
       }
+      sameOriginProxyActive = false;
+    }
+
+    // 2. Probe loopback bridge ports (127.0.0.1:8787 / localhost:8787 / 5173)
+    const checks = LOCAL_BRIDGE_CANDIDATES.map(async (origin) => {
+      const ok = await checkHealthEndpoint(`${origin}/health`, 'cors');
+      if (!ok) throw new Error('not available');
+      return origin;
     });
 
     try {
@@ -212,7 +234,7 @@ export async function detectLocalProxyBridge(force = false): Promise<string | nu
 export function getEffectiveApiBase(customProxyUrl: string): string | null {
   const custom = customProxyUrl.trim().replace(/\/$/, '');
   if (custom) return custom;
-  if (typeof window !== 'undefined' && !isHttpsOrigin()) return '';
+  if (typeof window !== 'undefined' && !isHttpsOrigin() && sameOriginProxyActive) return '';
   return detectedLocalBridge;
 }
 
@@ -250,7 +272,7 @@ export function buildMediaUrl(
     if (detectedLocalBridge) {
       return `${detectedLocalBridge}/proxy/${serverKey}${cleanPath}`;
     }
-    if (settings.useLocalProxy && window.location.protocol === 'http:') {
+    if (settings.useLocalProxy && sameOriginProxyActive && window.location.protocol === 'http:') {
       return `/proxy/${serverKey}${cleanPath}`;
     }
   }

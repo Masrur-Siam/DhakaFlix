@@ -61,6 +61,7 @@ interface VideoPlayerModalProps {
   onSaveProgress: (entry: WatchHistoryEntry) => void;
   onAutoMarkWatched: (itemId: string, episodePath?: string) => void;
   onUpdateSettings: (next: UserSettings) => void;
+  onOpenSetup?: () => void;
 }
 
 interface BrowserAudioTrack {
@@ -130,6 +131,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   onSaveProgress,
   onAutoMarkWatched,
   onUpdateSettings,
+  onOpenSetup,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -1314,11 +1316,14 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         {blackVideoWarning && !videoError && (
           <div
             onClick={(e) => e.stopPropagation()}
-            className="absolute top-14 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 rounded-full bg-amber-500 px-3.5 py-1.5 text-xs font-bold text-black shadow-lg"
+            className="absolute top-14 left-1/2 -translate-x-1/2 z-30 flex flex-wrap items-center justify-center gap-2 rounded-full bg-amber-500 px-3.5 py-1.5 text-xs font-bold text-black shadow-lg"
           >
-            <span>Video codec unsupported on phone —</span>
-            <a href={getVlcUrl(directStreamUrl)} className="underline">
+            <span>Video codec unsupported here —</span>
+            <a href={getVlcUrl(rawHttpUrl)} className="underline">
               Open in VLC
+            </a>
+            <a href={getMxPlayerIntentUrl(rawHttpUrl, playback.videoTitle)} className="sm:hidden underline">
+              • MX Player
             </a>
           </div>
         )}
@@ -1537,24 +1542,38 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
               </div>
 
               {isHttpsOrigin() && apiBase === null && (
-                <button
-                  type="button"
-                  disabled={checkingBridge}
-                  onClick={async () => {
-                    setCheckingBridge(true);
-                    const found = await detectLocalProxyBridge(true);
-                    setCheckingBridge(false);
-                    if (found) {
-                      setVideoError('');
-                      setBuffering(true);
-                      setRemuxNonce((n) => n + 1);
-                    }
-                  }}
-                  className="flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-bold text-black hover:bg-emerald-400 disabled:opacity-60"
-                >
-                  <Wifi className={`h-4 w-4 ${checkingBridge ? 'animate-pulse' : ''}`} />
-                  <span>{checkingBridge ? 'PC Local Proxy খোঁজা হচ্ছে...' : 'Retry Auto-Connect (PC Proxy চালু থাকলে ক্লিক করুন)'}</span>
-                </button>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <button
+                    type="button"
+                    disabled={checkingBridge}
+                    onClick={async () => {
+                      setCheckingBridge(true);
+                      const found = await detectLocalProxyBridge(true);
+                      setCheckingBridge(false);
+                      if (found) {
+                        setVideoError('');
+                        setBuffering(true);
+                        setRemuxNonce((n) => n + 1);
+                      }
+                    }}
+                    className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-emerald-500 px-3 py-2.5 text-xs sm:text-sm font-bold text-black hover:bg-emerald-400 disabled:opacity-60"
+                  >
+                    <Wifi className={`h-4 w-4 ${checkingBridge ? 'animate-pulse' : ''}`} />
+                    <span>{checkingBridge ? 'Checking Local Bridge...' : 'Retry PC Auto-Bridge'}</span>
+                  </button>
+                  {onOpenSetup && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleClose();
+                        onOpenSetup();
+                      }}
+                      className="flex items-center justify-center gap-1.5 rounded-lg bg-white/15 px-4 py-2.5 text-xs sm:text-sm font-bold text-white hover:bg-white/25"
+                    >
+                      <span>Setup Guide (No Server)</span>
+                    </button>
+                  )}
+                </div>
               )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { RefreshCw, Settings, ShieldAlert, X } from 'lucide-react';
+import { BookOpen, RefreshCw, Settings, ShieldAlert, X } from 'lucide-react';
 import { buildMediaUrl, detectLocalProxyBridge, isHttpsOrigin } from '../lib/catalog';
 import type { CatalogItem } from '../types';
 
@@ -8,6 +8,7 @@ interface IspConnectionBannerProps {
   servers: Record<string, string>;
   customProxyUrl: string;
   onOpenSettings: () => void;
+  onOpenSetup: () => void;
 }
 
 const DISMISS_KEY = 'dhakaflix_https_banner_dismissed';
@@ -17,6 +18,7 @@ export const IspConnectionBanner: React.FC<IspConnectionBannerProps> = ({
   servers,
   customProxyUrl,
   onOpenSettings,
+  onOpenSetup,
 }) => {
   const [status, setStatus] = useState<'idle' | 'ok' | 'blocked'>('idle');
   const [dismissed, setDismissed] = useState<boolean>(() => {
@@ -90,6 +92,14 @@ export const IspConnectionBanner: React.FC<IspConnectionBannerProps> = ({
           >
             <RefreshCw className={`h-3.5 w-3.5 ${checking ? 'animate-spin' : ''}`} />
             <span>{checking ? 'Checking...' : 'Test Again'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={onOpenSetup}
+            className="flex items-center gap-1 rounded-lg bg-white/10 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-white/20"
+          >
+            <BookOpen className="h-3.5 w-3.5" />
+            <span>Setup Guide</span>
           </button>
           <button
             type="button"

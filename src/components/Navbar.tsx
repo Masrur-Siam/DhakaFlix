@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Bookmark, Clock, Search, Settings, X } from 'lucide-react';
+import { BookOpen, Bookmark, Clock, Github, Search, Settings, X } from 'lucide-react';
+import { GITHUB_REPO_URL } from '../lib/catalog';
 
 export type NavTab = 'home' | 'movies' | 'series' | 'anime' | 'korean' | 'mylist' | 'history' | 'browse';
 
@@ -11,6 +12,7 @@ interface NavbarProps {
   onSelectTab: (tab: NavTab) => void;
   onSearchChange: (q: string) => void;
   onOpenSettings: () => void;
+  onOpenSetup: () => void;
 }
 
 const DESKTOP_TABS: { id: NavTab; label: string }[] = [
@@ -30,6 +32,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   onSelectTab,
   onSearchChange,
   onOpenSettings,
+  onOpenSetup,
 }) => {
   const [scrolled, setScrolled] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
@@ -187,6 +190,29 @@ export const Navbar: React.FC<NavbarProps> = ({
               </span>
             )}
           </button>
+
+          {/* Setup Guide Button */}
+          <button
+            type="button"
+            title="Setup Guide (PC / Mobile / Server Off)"
+            onClick={onOpenSetup}
+            className="flex h-9 items-center gap-1.5 rounded-full bg-white/10 px-2.5 sm:px-3 text-xs font-semibold text-zinc-200 ring-1 ring-white/15 transition hover:bg-white/20 hover:text-white"
+          >
+            <BookOpen className="h-4 w-4" />
+            <span className="hidden lg:inline">Setup</span>
+          </button>
+
+          {/* GitHub Repository Link */}
+          <a
+            href={GITHUB_REPO_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            title="GitHub Repository"
+            aria-label="GitHub Repository"
+            className="hidden sm:flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-zinc-200 ring-1 ring-white/15 transition hover:bg-white/20 hover:text-white"
+          >
+            <Github className="h-4 w-4" />
+          </a>
 
           {/* Settings Button */}
           <button

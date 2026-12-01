@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { RefreshCw } from 'lucide-react';
+import { RefreshCw, Github, BookOpen } from 'lucide-react';
 import { BrowseGrid, type SortMode } from './components/BrowseGrid';
 import { DetailModal } from './components/DetailModal';
 import { HeroBanner } from './components/HeroBanner';
@@ -8,10 +8,12 @@ import { MediaRow } from './components/MediaRow';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { Navbar, type NavTab } from './components/Navbar';
 import { SettingsModal } from './components/SettingsModal';
+import { SetupGuideModal } from './components/SetupGuideModal';
 import { VideoPlayerModal } from './components/VideoPlayerModal';
 import {
   cleanEpisodeName,
   detectLocalProxyBridge,
+  GITHUB_REPO_URL,
   loadCatalog,
   loadCategoryItems,
   loadHomeCatalog,
@@ -80,6 +82,7 @@ export const App: React.FC = () => {
   const [detailItem, setDetailItem] = useState<CatalogItem | null>(null);
   const [playback, setPlayback] = useState<ActivePlayback | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [setupOpen, setSetupOpen] = useState(false);
   const [, setBridgeTick] = useState(0);
 
   useEffect(() => {
@@ -562,6 +565,7 @@ export const App: React.FC = () => {
         onSelectTab={handleSelectTab}
         onSearchChange={handleSearchChange}
         onOpenSettings={() => setSettingsOpen(true)}
+        onOpenSetup={() => setSetupOpen(true)}
       />
 
       <IspConnectionBanner
@@ -569,6 +573,7 @@ export const App: React.FC = () => {
         servers={homeCatalog.servers}
         customProxyUrl={settings.customProxyUrl}
         onOpenSettings={() => setSettingsOpen(true)}
+        onOpenSetup={() => setSetupOpen(true)}
       />
 
       {!showGridMode ? (
@@ -728,7 +733,35 @@ export const App: React.FC = () => {
         onSaveProgress={handleSaveProgress}
         onAutoMarkWatched={handleAutoMarkWatched}
         onUpdateSettings={handleUpdateSettings}
+        onOpenSetup={() => setSetupOpen(true)}
       />
+
+      <footer className="border-t border-white/10 bg-[#0b0b0e] px-4 py-6 pb-20 md:pb-8 text-xs text-zinc-400">
+        <div className="mx-auto flex max-w-[1440px] flex-col sm:flex-row items-center justify-between gap-3">
+          <p className="text-center sm:text-left">
+            <span className="font-semibold text-white">DhakaFlix Stream</span> • {homeCatalog.totalCount.toLocaleString()} indexed titles • Zero-database local storage
+          </p>
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            <button
+              type="button"
+              onClick={() => setSetupOpen(true)}
+              className="flex items-center gap-1.5 rounded-lg bg-white/10 px-3 py-1.5 font-semibold text-zinc-200 hover:bg-white/20 hover:text-white"
+            >
+              <BookOpen className="h-3.5 w-3.5" />
+              <span>Setup Guide (PC / Mobile / Server Off)</span>
+            </button>
+            <a
+              href={GITHUB_REPO_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-1.5 rounded-lg bg-white/10 px-3 py-1.5 font-semibold text-zinc-200 hover:bg-white/20 hover:text-white"
+            >
+              <Github className="h-3.5 w-3.5" />
+              <span>GitHub: Masrur-Siam/DhakaFlix</span>
+            </a>
+          </div>
+        </div>
+      </footer>
 
       <SettingsModal
         open={settingsOpen}
@@ -738,6 +771,12 @@ export const App: React.FC = () => {
         onClose={() => setSettingsOpen(false)}
         onUpdateSettings={handleUpdateSettings}
         onClearAllCache={handleClearAllCache}
+      />
+
+      <SetupGuideModal
+        open={setupOpen}
+        onClose={() => setSetupOpen(false)}
+        onOpenSettings={() => setSettingsOpen(true)}
       />
     </div>
   );
