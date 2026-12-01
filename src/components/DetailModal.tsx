@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import {
   buildMediaUrl,
+  buildRawHttpUrl,
   cleanEpisodeName,
   formatBytes,
   formatDuration,
@@ -128,6 +129,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
   const posterUrl = buildMediaUrl(item.s, item.p, servers, item.d);
   const backdropUrl = buildMediaUrl(item.s, item.b || item.p, servers, item.d);
   const movieStreamUrl = item.k === 'movie' && item.v ? buildMediaUrl(item.s, item.v, servers, item.d) : '';
+  const rawMovieUrl = item.k === 'movie' && item.v ? buildRawHttpUrl(item.s, item.v, servers, item.d) : '';
   const isMovieWatched = Boolean(watchedMap[item.id]);
 
   const allSeriesEpisodeKeys =
@@ -342,14 +344,14 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                   <span>Direct Tab</span>
                 </a>
                 <a
-                  href={getVlcUrl(movieStreamUrl)}
+                  href={getVlcUrl(rawMovieUrl)}
                   className="flex items-center gap-1.5 rounded-lg bg-white/5 px-3 py-2.5 text-xs font-semibold text-zinc-300 ring-1 ring-white/15 hover:bg-white/15 hover:text-white"
                 >
                   <ExternalLink className="h-3.5 w-3.5" />
                   <span>VLC</span>
                 </a>
                 <a
-                  href={getMxPlayerIntentUrl(movieStreamUrl, item.t)}
+                  href={getMxPlayerIntentUrl(rawMovieUrl, item.t)}
                   className="sm:hidden flex items-center gap-1.5 rounded-lg bg-white/5 px-3 py-2.5 text-xs font-semibold text-zinc-300 ring-1 ring-white/15 hover:bg-white/15 hover:text-white"
                 >
                   <ExternalLink className="h-3.5 w-3.5" />

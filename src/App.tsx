@@ -94,7 +94,24 @@ export const App: React.FC = () => {
     getCachedItemSnapshots()
   );
   const [watchedMap, setWatchedMap] = useState<Record<string, number>>(() => getWatchedMap());
-  const [settings, setSettings] = useState<UserSettings>(() => getSettings());
+  const [settings, setSettings] = useState<UserSettings>(() => {
+    const current = getSettings();
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const proxyParam = params.get('proxy')?.trim();
+      if (proxyParam && /^https?:\/\//i.test(proxyParam)) {
+        const cleanProxy = proxyParam.replace(/\/$/, '');
+        const next = { ...current, customProxyUrl: cleanProxy };
+        saveSettings(next);
+        params.delete('proxy');
+        const nextQuery = params.toString();
+        const nextUrl = `${window.location.pathname}${nextQuery ? `?${nextQuery}` : ''}${window.location.hash}`;
+        window.history.replaceState({}, '', nextUrl);
+        return next;
+      }
+    }
+    return current;
+  });
 
   const fetchBoot = useCallback(() => {
     setLoading(true);

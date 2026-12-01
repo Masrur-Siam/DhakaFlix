@@ -2,16 +2,19 @@ import React, { useEffect, useState } from 'react';
 import {
   AlertCircle,
   Bookmark,
+  Check,
   CheckCircle2,
   Clock,
+  Copy,
   Database,
   Globe,
   HardDrive,
   Info,
+  Smartphone,
   Trash2,
   X,
 } from 'lucide-react';
-import { formatBytes, getDetectedLocalBridge, isHttpsOrigin } from '../lib/catalog';
+import { formatBytes, getDetectedLocalBridge, getEffectiveApiBase, isHttpsOrigin } from '../lib/catalog';
 import { getStorageStats } from '../lib/storage';
 import type { StorageStats, UserSettings } from '../types';
 
@@ -38,14 +41,33 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [confirmClear, setConfirmClear] = useState(false);
   const [clearedToast, setClearedToast] = useState(false);
   const [clearing, setClearing] = useState(false);
+  const [lanIps, setLanIps] = useState<string[]>([]);
+  const [copiedLabel, setCopiedLabel] = useState('');
 
   useEffect(() => {
     if (open) {
       setStats(getStorageStats());
       setConfirmClear(false);
       setClearedToast(false);
+      const apiBase = getEffectiveApiBase(settings.customProxyUrl);
+      if (apiBase !== null) {
+        fetch(`${apiBase}/api/network-info`)
+          .then((r) => (r.ok ? r.json() : null))
+          .then((d: { ok?: boolean; lanIps?: string[] } | null) => {
+            if (d?.ok && Array.isArray(d.lanIps)) {
+              setLanIps(d.lanIps);
+            }
+          })
+          .catch(() => {});
+      }
     }
-  }, [open]);
+  }, [open, settings.customProxyUrl]);
+
+  const copyText = (text: string, key: string) => {
+    navigator.clipboard?.writeText(text).catch(() => {});
+    setCopiedLabel(key);
+    window.setTimeout(() => setCopiedLabel(''), 1800);
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -196,6 +218,59 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             placeholder="https://your-tunnel.trycloudflare.com"
             className="w-full rounded-lg bg-zinc-900 px-3 py-2 text-xs sm:text-sm text-white placeholder-zinc-500 ring-1 ring-white/15 focus:outline-none focus:ring-[#E50914]"
           />
+
+          {settings.customProxyUrl.trim() && typeof window !== 'undefined' && (
+            <div className="flex items-center justify-between gap-2 rounded-lg bg-emerald-500/10 p-2.5 ring-1 ring-emerald-500/30 text-[11px] text-emerald-200">
+              <div className="min-w-0">
+                <p className="font-semibold text-emerald-300">1-Tap Mobile Share Link</p>
+                <p className="truncate text-emerald-100/80">
+                  {`${window.location.origin}/?proxy=${encodeURIComponent(settings.customProxyUrl.trim().replace(/\/$/, ''))}`}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  copyText(
+                    `${window.location.origin}/?proxy=${encodeURIComponent(settings.customProxyUrl.trim().replace(/\/$/, ''))}`,
+                    'mobile-share'
+                  )
+                }
+                className="flex shrink-0 items-center gap-1 rounded-md bg-emerald-500 px-2.5 py-1.5 font-bold text-black hover:bg-emerald-400"
+              >
+                {copiedLabel === 'mobile-share' ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                <span>{copiedLabel === 'mobile-share' ? 'Copied' : 'Copy'}</span>
+              </button>
+            </div>
+          )}
+
+          {lanIps.length > 0 && (
+            <div className="space-y-1.5 rounded-lg bg-white/[0.04] p-2.5 ring-1 ring-white/10 text-[11px]">
+              <div className="flex items-center gap-1.5 font-semibold text-zinc-200">
+                <Smartphone className="h-3.5 w-3.5 text-[#E50914]" />
+                <span>Mobile Same Wi-Fi Links (Zero Blocking):</span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {lanIps.map((ip) => {
+                  const mobileUrl = `http://${ip}:5173/`;
+                  return (
+                    <button
+                      key={ip}
+                      type="button"
+                      onClick={() => copyText(mobileUrl, ip)}
+                      className="flex items-center gap-1.5 rounded-md bg-white/10 px-2.5 py-1 font-mono text-white hover:bg-white/20"
+                    >
+                      <span>{mobileUrl}</span>
+                      {copiedLabel === ip ? (
+                        <Check className="h-3 w-3 text-emerald-400" />
+                      ) : (
+                        <Copy className="h-3 w-3 text-zinc-400" />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {!isHttpsOrigin() && (
             <label className="flex items-center justify-between gap-3 pt-1 cursor-pointer">

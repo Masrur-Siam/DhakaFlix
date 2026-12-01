@@ -1,5 +1,6 @@
 import { execFile, spawn } from 'node:child_process';
 import http from 'node:http';
+import os from 'node:os';
 import { promisify } from 'node:util';
 
 const execFileAsync = promisify(execFile);
@@ -108,6 +109,22 @@ export async function handleProxyRequest(req, res) {
   if (reqUrl === '/health') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ ok: true, servers: Object.keys(FTP_SERVERS) }));
+    return true;
+  }
+
+  if (reqUrl === '/api/network-info') {
+    const ifaces = os.networkInterfaces();
+    const lanIps = [];
+    for (const entries of Object.values(ifaces)) {
+      if (!entries) continue;
+      for (const info of entries) {
+        if (info.family === 'IPv4' && !info.internal) {
+          lanIps.push(info.address);
+        }
+      }
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ ok: true, lanIps }));
     return true;
   }
 
