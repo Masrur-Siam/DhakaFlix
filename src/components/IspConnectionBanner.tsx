@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { RefreshCw, Settings, ShieldAlert, X } from 'lucide-react';
-import { buildMediaUrl, isHttpsOrigin } from '../lib/catalog';
+import { buildMediaUrl, detectLocalProxyBridge, isHttpsOrigin } from '../lib/catalog';
 import type { CatalogItem } from '../types';
 
 interface IspConnectionBannerProps {
@@ -28,12 +28,18 @@ export const IspConnectionBanner: React.FC<IspConnectionBannerProps> = ({
   });
   const [checking, setChecking] = useState(false);
 
-  const runProbe = useCallback(() => {
+  const runProbe = useCallback(async () => {
     if (!isHttpsOrigin() || customProxyUrl.trim() || !probeItem?.p) {
       setStatus('ok');
       return;
     }
     setChecking(true);
+    const localBridge = await detectLocalProxyBridge(true);
+    if (localBridge) {
+      setStatus('ok');
+      setChecking(false);
+      return;
+    }
     const url = buildMediaUrl(probeItem.s, probeItem.p, servers, probeItem.d);
     const img = new Image();
     img.referrerPolicy = 'no-referrer';
@@ -67,10 +73,10 @@ export const IspConnectionBanner: React.FC<IspConnectionBannerProps> = ({
           <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-amber-400" />
           <div className="space-y-1">
             <p className="font-bold text-amber-200">
-              Vercel HTTPS-এ পোস্টার ও ডিরেক্ট ভিডিও চালু করতে ১ বার Allow দিন
+              ব্রাউজার সেটিংস না বদলেই Vercel-এ সব MKV ও পোস্টার চালাতে চাইলে:
             </p>
             <p className="text-xs text-amber-100/85 leading-relaxed">
-              সঠিক ISP Wi-Fi-তে থাকলে ব্রাউজারের অ্যাড্রেস বারের আইকন → <strong>Site Settings → Insecure content → Allow</strong> দিয়ে পেজ রিলোড করুন (অথবা প্রতি ভিডিওতে <strong>Direct Tab / VLC / Download</strong> সরাসরি কাজ করবে)।
+              <code className="rounded bg-black/40 px-1 text-white">172.16.50.x</code> প্রাইভেট HTTP ISP সার্ভার হওয়ায় ব্রাউজার HTTPS-এ ব্লক করে। পিসিতে একবার <strong>Start-DhakaFlix.bat</strong> বা <code className="rounded bg-black/40 px-1 text-white">npm run proxy</code> চালু রাখলে এই সাইট কোনো সেটিংস ছাড়াই অটো-কানেক্ট হয়ে সব MKV/Dual-Audio প্লে করবে।
             </p>
           </div>
         </div>

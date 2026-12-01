@@ -83,8 +83,9 @@ function formatLang(code) {
 function setCors(res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Range, Content-Type, Accept');
+  res.setHeader('Access-Control-Allow-Headers', 'Range, Content-Type, Accept, Access-Control-Request-Private-Network');
   res.setHeader('Access-Control-Expose-Headers', 'Content-Length, Content-Range, Accept-Ranges');
+  res.setHeader('Access-Control-Allow-Private-Network', 'true');
 }
 
 function buildTargetUrl(serverKey, rawPath) {
@@ -212,6 +213,8 @@ export async function handleProxyRequest(req, res) {
         ok: true,
         duration,
         videoCodec: videoStream?.codec_name || '',
+        videoProfile: videoStream?.profile || '',
+        videoPixFmt: videoStream?.pix_fmt || '',
         audioTracks,
         subtitleTracks,
       });
@@ -257,11 +260,11 @@ export async function handleProxyRequest(req, res) {
       !isScaled && !forceVideoTranscode && (vcodec === 'h264' || vcodec === 'hevc' || vcodec === 'vp9');
     const canCopyAudio = !isScaled && acodec === 'aac' && channels <= 2;
 
-    const args = ['-v', 'error', '-probesize', '512K', '-analyzeduration', '500000', '-fflags', '+genpts+discardcorrupt'];
+    const args = ['-v', 'error', '-probesize', '2M', '-analyzeduration', '1500000', '-fflags', '+genpts+discardcorrupt'];
     if (startSec > 0) {
       args.push('-ss', String(startSec));
     }
-    args.push('-i', targetUrl, '-map', '0:v:0', '-map', `0:a:${audioIdx}`);
+    args.push('-i', targetUrl, '-map', '0:V:0', '-map', `0:a:${audioIdx}?`);
     if (canCopyVideo) {
       args.push('-c:v', 'copy');
       if (vcodec === 'hevc') {
@@ -279,6 +282,10 @@ export async function handleProxyRequest(req, res) {
           `scale=-2:${qualityPreset.height}`,
           '-c:v',
           'libx264',
+          '-profile:v',
+          'main',
+          '-level',
+          '4.1',
           '-preset',
           'ultrafast',
           '-tune',
@@ -293,7 +300,22 @@ export async function handleProxyRequest(req, res) {
           'yuv420p'
         );
       } else {
-        args.push('-c:v', 'libx264', '-preset', 'ultrafast', '-tune', 'zerolatency', '-crf', '23', '-pix_fmt', 'yuv420p');
+        args.push(
+          '-c:v',
+          'libx264',
+          '-profile:v',
+          'main',
+          '-level',
+          '4.1',
+          '-preset',
+          'ultrafast',
+          '-tune',
+          'zerolatency',
+          '-crf',
+          '23',
+          '-pix_fmt',
+          'yuv420p'
+        );
       }
     }
     if (canCopyAudio) {
@@ -454,6 +476,7 @@ export async function handleProxyRequest(req, res) {
         }
         headers['Access-Control-Allow-Origin'] = '*';
         headers['Access-Control-Expose-Headers'] = 'Content-Length, Content-Range, Accept-Ranges';
+        headers['Access-Control-Allow-Private-Network'] = 'true';
 
         res.writeHead(upstreamRes.statusCode || 200, headers);
         if (req.method === 'HEAD') {

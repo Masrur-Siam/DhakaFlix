@@ -11,7 +11,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { formatBytes, isHttpsOrigin } from '../lib/catalog';
+import { formatBytes, getDetectedLocalBridge, isHttpsOrigin } from '../lib/catalog';
 import { getStorageStats } from '../lib/storage';
 import type { StorageStats, UserSettings } from '../types';
 
@@ -226,9 +226,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             {catalogGeneratedAt && <> Last indexed: {new Date(catalogGeneratedAt).toLocaleString()}.</>}
           </p>
           {isHttpsOrigin() && !settings.customProxyUrl && (
-            <p className="text-amber-300 leading-relaxed">
-              আপনি HTTPS (Vercel)-এ আছেন এবং কোনো Tunnel URL সেট করা নেই। সরাসরি একই ISP-তে থাকলে ব্রাউজারের Site Settings থেকে <strong>Insecure content → Allow</strong> করুন অথবা Tunnel URL ব্যবহার করুন।
-            </p>
+            getDetectedLocalBridge() ? (
+              <p className="text-emerald-300 leading-relaxed">
+                PC Auto-Bridge কানেক্টেড (<code className="text-emerald-200">{getDetectedLocalBridge()}</code>) — ব্রাউজার সেটিংস ছাড়াই সব MKV, Dual Audio ও Subtitle কাজ করবে।
+              </p>
+            ) : (
+              <p className="text-amber-300 leading-relaxed">
+                আপনি Vercel HTTPS-এ আছেন। কোনো ব্রাউজার সেটিংস না বদলেই চালাতে পিসিতে <code className="text-amber-100">Start-DhakaFlix.bat</code> অথবা <code className="text-amber-100">npm run proxy</code> চালু রাখুন (অটো-কানেক্ট হবে), অথবা Remote Tunnel URL দিন।
+              </p>
+            )
           )}
         </div>
 

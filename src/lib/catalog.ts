@@ -40,6 +40,8 @@ export interface ProbeResult {
   ok: boolean;
   duration?: number;
   videoCodec?: string;
+  videoProfile?: string;
+  videoPixFmt?: string;
   audioTracks?: ProbeAudioTrack[];
   subtitleTracks?: ProbeSubTrack[];
 }
@@ -144,6 +146,90 @@ export function resolveItemPath(itemDir: string, relOrAbs?: string): string {
   return `${cleanDir}${relOrAbs}`;
 }
 
+const LOCAL_BRIDGE_CANDIDATES = [
+  'http://127.0.0.1:8787',
+  'http://localhost:8787',
+  'http://127.0.0.1:5173',
+  'http://localhost:5173',
+];
+
+let detectedLocalBridge: string | null = null;
+let bridgeProbePromise: Promise<string | null> | null = null;
+const bridgeListeners = new Set<() => void>();
+
+export function subscribeLocalBridge(cb: () => void): () => void {
+  bridgeListeners.add(cb);
+  return () => {
+    bridgeListeners.delete(cb);
+  };
+}
+
+export function getDetectedLocalBridge(): string | null {
+  return detectedLocalBridge;
+}
+
+export async function detectLocalProxyBridge(force = false): Promise<string | null> {
+  if (typeof window === 'undefined') return null;
+  if (!isHttpsOrigin()) return '';
+  if (!force && detectedLocalBridge) return detectedLocalBridge;
+  if (bridgeProbePromise && !force) return bridgeProbePromise;
+
+  bridgeProbePromise = (async () => {
+    const checks = LOCAL_BRIDGE_CANDIDATES.map(async (origin) => {
+      const ctrl = new AbortController();
+      const timer = window.setTimeout(() => ctrl.abort(), 950);
+      try {
+        const res = await fetch(`${origin}/health`, {
+          signal: ctrl.signal,
+          mode: 'cors',
+        });
+        if (!res.ok) throw new Error('not ok');
+        const data = (await res.json()) as { ok?: boolean };
+        if (!data?.ok) throw new Error('invalid health');
+        return origin;
+      } finally {
+        window.clearTimeout(timer);
+      }
+    });
+
+    try {
+      const winner = await Promise.any(checks);
+      if (winner !== detectedLocalBridge) {
+        detectedLocalBridge = winner;
+        bridgeListeners.forEach((cb) => cb());
+      }
+      return winner;
+    } catch {
+      return null;
+    } finally {
+      bridgeProbePromise = null;
+    }
+  })();
+
+  return bridgeProbePromise;
+}
+
+export function getEffectiveApiBase(customProxyUrl: string): string | null {
+  const custom = customProxyUrl.trim().replace(/\/$/, '');
+  if (custom) return custom;
+  if (typeof window !== 'undefined' && !isHttpsOrigin()) return '';
+  return detectedLocalBridge;
+}
+
+export function buildRawHttpUrl(
+  serverKey: string,
+  relOrAbs?: string,
+  servers: Record<string, string> = DEFAULT_SERVERS,
+  itemDir = ''
+): string {
+  if (!relOrAbs) return '';
+  if (relOrAbs.startsWith('http://') || relOrAbs.startsWith('https://')) return relOrAbs;
+  const resolvedPath = itemDir ? resolveItemPath(itemDir, relOrAbs) : relOrAbs;
+  const cleanPath = resolvedPath.startsWith('/') ? resolvedPath : `/${resolvedPath}`;
+  const base = (servers[serverKey] || DEFAULT_SERVERS[serverKey] || 'http://172.16.50.7').replace(/\/$/, '');
+  return `${base}${cleanPath}`;
+}
+
 export function buildMediaUrl(
   serverKey: string,
   relOrAbs?: string,
@@ -160,6 +246,9 @@ export function buildMediaUrl(
     const proxyBase = settings.customProxyUrl.trim().replace(/\/$/, '');
     if (proxyBase) {
       return `${proxyBase}/proxy/${serverKey}${cleanPath}`;
+    }
+    if (detectedLocalBridge) {
+      return `${detectedLocalBridge}/proxy/${serverKey}${cleanPath}`;
     }
     if (settings.useLocalProxy && window.location.protocol === 'http:') {
       return `/proxy/${serverKey}${cleanPath}`;

@@ -17,10 +17,10 @@ import {
   cleanEpisodeName,
   formatBytes,
   formatDuration,
+  getEffectiveApiBase,
   getMxPlayerIntentUrl,
   getRawFolderName,
   getVlcUrl,
-  isHttpsOrigin,
   loadSeriesEpisodes,
   prefetchProbeMedia,
   resolveItemPath,
@@ -74,8 +74,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
 
     // Background pre-probe for movies so audio & subtitle tracks appear instantaneously on Play
     if (item.k === 'movie' && item.v) {
-      const custom = getSettings().customProxyUrl.trim().replace(/\/$/, '');
-      const apiBase = custom || (!isHttpsOrigin() ? '' : null);
+      const apiBase = getEffectiveApiBase(getSettings().customProxyUrl);
       if (apiBase !== null) {
         prefetchProbeMedia(apiBase, item.s, resolveItemPath(item.d, item.v));
       }

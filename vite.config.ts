@@ -11,7 +11,7 @@ export default defineConfig({
       name: 'dhakaflix-local-proxy',
       configureServer(server) {
         server.middlewares.use((req, res, next) => {
-          if (req.url?.startsWith('/proxy/') || req.url?.startsWith('/api/')) {
+          if (req.url === '/health' || req.url?.startsWith('/proxy/') || req.url?.startsWith('/api/')) {
             handleProxyRequest(req, res).then((handled) => {
               if (!handled) next();
             });

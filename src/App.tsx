@@ -11,10 +11,12 @@ import { SettingsModal } from './components/SettingsModal';
 import { VideoPlayerModal } from './components/VideoPlayerModal';
 import {
   cleanEpisodeName,
+  detectLocalProxyBridge,
   loadCatalog,
   loadCategoryItems,
   loadHomeCatalog,
   loadSeriesEpisodes,
+  subscribeLocalBridge,
 } from './lib/catalog';
 import {
   clearAllBrowserCache,
@@ -78,6 +80,12 @@ export const App: React.FC = () => {
   const [detailItem, setDetailItem] = useState<CatalogItem | null>(null);
   const [playback, setPlayback] = useState<ActivePlayback | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [, setBridgeTick] = useState(0);
+
+  useEffect(() => {
+    detectLocalProxyBridge();
+    return subscribeLocalBridge(() => setBridgeTick((n) => n + 1));
+  }, []);
 
   // Local Browser Cache States (Zero Database)
   const [history, setHistory] = useState<WatchHistoryEntry[]>(() => getHistory());
