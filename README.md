@@ -126,3 +126,9 @@ npm run sync
 2. Import the project in **Vercel** (`Framework Preset: Vite`, Build Command: `npm run build`, Output Directory: `dist`).
 3. SPA routing is pre-configured via `vercel.json`.
 4. To stream MKVs and private HTTP assets cleanly on Vercel, connect via the PC Auto-Bridge (`Start-DhakaFlix.bat`), a Cloudflare Tunnel (`Start-DhakaFlix-Mobile.bat`), or external VLC/MX Player links.
+
+## Deploying to GitHub Pages (`masrur-siam.github.io/DhakaFlix`)
+
+1. This repo includes `.github/workflows/deploy-pages.yml` and relative asset paths (`base: './'` + `import.meta.env.BASE_URL`).
+2. On GitHub, open **Repository Settings → Pages → Build and deployment → Source** and choose **GitHub Actions**.
+3. Every push to `main` automatically builds and publishes to `https://masrur-siam.github.io/DhakaFlix/`.

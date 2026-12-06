@@ -68,9 +68,15 @@ export function prefetchProbeMedia(apiBase: string, serverKey: string, relPath: 
   return p;
 }
 
+const dataAssetUrl = (file: string): string => {
+  const base = import.meta.env.BASE_URL || './';
+  const cleanBase = base.endsWith('/') ? base : `${base}/`;
+  return `${cleanBase}data/${file}`;
+};
+
 export async function loadHomeCatalog(): Promise<HomeCatalogData> {
   if (homeCache) return homeCache;
-  const res = await fetch('/data/home.json');
+  const res = await fetch(dataAssetUrl('home.json'));
   if (!res.ok) {
     throw new Error(`Failed to load home catalog (${res.status})`);
   }
@@ -89,7 +95,7 @@ export async function loadCategoryItems(categoryId: string): Promise<CatalogItem
   }
   let pending = categoryPromiseCache.get(categoryId);
   if (!pending) {
-    pending = fetch(`/data/cat-${encodeURIComponent(categoryId)}.json`).then(async (res) => {
+    pending = fetch(dataAssetUrl(`cat-${encodeURIComponent(categoryId)}.json`)).then(async (res) => {
       if (!res.ok) throw new Error(`Failed to load category (${res.status})`);
       const data = (await res.json()) as { id: string; items: CatalogItem[] };
       return data.items;
@@ -104,7 +110,7 @@ export async function loadCategoryItems(categoryId: string): Promise<CatalogItem
 export async function loadCatalog(): Promise<CatalogData> {
   if (catalogCache) return catalogCache;
   if (!catalogPromise) {
-    catalogPromise = fetch('/data/catalog.json').then(async (res) => {
+    catalogPromise = fetch(dataAssetUrl('catalog.json')).then(async (res) => {
       if (!res.ok) {
         throw new Error(`Failed to load catalog (${res.status})`);
       }
@@ -127,7 +133,7 @@ export async function loadSeriesEpisodes(item: CatalogItem): Promise<SeasonGroup
   if (!bucket) {
     let pending = bucketPromiseCache.get(item.bk);
     if (!pending) {
-      pending = fetch(`/data/episodes-${item.bk}.json`).then(async (res) => {
+      pending = fetch(dataAssetUrl(`episodes-${item.bk}.json`)).then(async (res) => {
         if (!res.ok) throw new Error(`Failed to load episode data (${res.status})`);
         return (await res.json()) as Record<string, SeasonGroup[]>;
       });

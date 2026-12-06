@@ -224,14 +224,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <div className="min-w-0">
                 <p className="font-semibold text-emerald-300">1-Tap Mobile Share Link</p>
                 <p className="truncate text-emerald-100/80">
-                  {`${window.location.origin}/?proxy=${encodeURIComponent(settings.customProxyUrl.trim().replace(/\/$/, ''))}`}
+                  {`${window.location.origin}${window.location.pathname}?proxy=${encodeURIComponent(settings.customProxyUrl.trim().replace(/\/$/, ''))}`}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() =>
                   copyText(
-                    `${window.location.origin}/?proxy=${encodeURIComponent(settings.customProxyUrl.trim().replace(/\/$/, ''))}`,
+                    `${window.location.origin}${window.location.pathname}?proxy=${encodeURIComponent(settings.customProxyUrl.trim().replace(/\/$/, ''))}`,
                     'mobile-share'
                   )
                 }

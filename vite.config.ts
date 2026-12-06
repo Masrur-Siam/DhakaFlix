@@ -4,6 +4,7 @@ import tailwindcss from '@tailwindcss/vite';
 import { handleProxyRequest } from './scripts/media-proxy.mjs';
 
 export default defineConfig({
+  base: './',
   plugins: [
     react(),
     tailwindcss(),
