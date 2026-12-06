@@ -49,6 +49,11 @@ import {
   type ProbeSubTrack,
 } from '../lib/catalog';
 import { getHistoryForItem } from '../lib/storage';
+import {
+  downloadOnlineSubtitle,
+  searchOnlineSubtitles,
+  type OnlineSubtitleCandidate,
+} from '../lib/onlineSubtitles';
 import { findActiveCue, parseSubtitles, type SubtitleCue } from '../lib/subtitles';
 import type { ActivePlayback, UserSettings, WatchHistoryEntry } from '../types';
 
@@ -186,6 +191,8 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   // Menus & Subtitles
   const [activeMenu, setActiveMenu] = useState<'none' | 'audio' | 'subtitles' | 'quality' | 'display' | 'more'>('none');
   const [externalSubTracks, setExternalSubTracks] = useState<LoadedSubTrack[]>([]);
+  const [onlineSubs, setOnlineSubs] = useState<OnlineSubtitleCandidate[]>([]);
+  const [loadingOnlineSubs, setLoadingOnlineSubs] = useState(false);
   const [embeddedSubCues, setEmbeddedSubCues] = useState<SubtitleCue[]>([]);
   const [activeSubId, setActiveSubId] = useState<string>('off');
   activeSubIdRef.current = activeSubId;
@@ -310,8 +317,9 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   const activeCues = useMemo(() => {
     if (activeSubId === 'off') return [];
     if (activeSubId.startsWith('emb:')) return embeddedSubCues;
+    if (activeSubId.startsWith('online:')) return onlineSubs.find((s) => s.id === activeSubId)?.cues || [];
     return externalSubTracks.find((s) => s.id === activeSubId)?.cues || [];
-  }, [activeSubId, embeddedSubCues, externalSubTracks]);
+  }, [activeSubId, embeddedSubCues, externalSubTracks, onlineSubs]);
 
   // Lock background page scrolling while player is open so it truly fills the browser viewport
   useEffect(() => {
@@ -421,6 +429,8 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     setProbedSubTracks([]);
     setBrowserAudioTracks([]);
     setExternalSubTracks([]);
+    setOnlineSubs([]);
+    setLoadingOnlineSubs(false);
     setEmbeddedSubCues([]);
     setActiveSubId('off');
     setLoadingSubStream(false);
@@ -428,9 +438,52 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     setLocked(false);
     setCssLandscape(false);
 
-    if (!playback || apiBase === null) return;
+    if (!playback) return;
 
     let cancelled = false;
+    const onlineCtrl = new AbortController();
+
+    // Always search free CORS-friendly online subtitles (works with ZERO server PC on any Wi-Fi!)
+    setLoadingOnlineSubs(true);
+    searchOnlineSubtitles({
+      title: playback.item.t,
+      year: playback.item.y,
+      kind: playback.item.k,
+      seasonName: playback.seasonName,
+      episodeTitle: playback.videoTitle,
+      episodeIndex: playback.episodeIndex,
+      signal: onlineCtrl.signal,
+    })
+      .then(async (found) => {
+        if (cancelled) return;
+        setOnlineSubs(found);
+        setLoadingOnlineSubs(false);
+        if (found.length > 0 && !userToggledSubRef.current && activeSubIdRef.current === 'off') {
+          const best =
+            found.find((s) => s.lang === 'ben' || s.lang === 'bng' || s.lang === 'bn') ||
+            found.find((s) => s.lang === 'eng' || s.lang === 'en') ||
+            found[0];
+          const cues = await downloadOnlineSubtitle(best.url, onlineCtrl.signal);
+          if (!cancelled && cues.length > 0) {
+            setOnlineSubs((prev) => prev.map((s) => (s.id === best.id ? { ...s, cues } : s)));
+            if (!userToggledSubRef.current && activeSubIdRef.current === 'off') {
+              activeSubIdRef.current = best.id;
+              setActiveSubId(best.id);
+            }
+          }
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setLoadingOnlineSubs(false);
+      });
+
+    if (apiBase === null) {
+      return () => {
+        cancelled = true;
+        onlineCtrl.abort();
+      };
+    }
+
     setProbing(true);
     prefetchProbeMedia(apiBase, playback.item.s, resolvedRelPath)
       .then((data) => {
@@ -525,6 +578,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
 
     return () => {
       cancelled = true;
+      onlineCtrl.abort();
       subAbortRef.current?.abort();
     };
   }, [directStreamUrl, apiBase]);
@@ -831,18 +885,33 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     setActiveMenu('none');
   };
 
-  const handleSelectSubtitle = (id: string) => {
+  const handleSelectSubtitle = async (id: string) => {
     userToggledSubRef.current = true;
+    activeSubIdRef.current = id;
     setActiveSubId(id);
     if (id.startsWith('emb:')) {
       const subIdx = parseInt(id.slice(4), 10);
       if (!Number.isNaN(subIdx)) {
         startEmbeddedSubtitleStream(subIdx, effectiveCurrentTime);
       }
-    } else {
-      subAbortRef.current?.abort();
-      setLoadingSubStream(false);
+      return;
     }
+    subAbortRef.current?.abort();
+    if (id.startsWith('online:')) {
+      const target = onlineSubs.find((s) => s.id === id);
+      if (target && !target.cues) {
+        setLoadingSubStream(true);
+        const cues = await downloadOnlineSubtitle(target.url);
+        setLoadingSubStream(false);
+        if (cues.length > 0) {
+          setOnlineSubs((prev) => prev.map((s) => (s.id === id ? { ...s, cues } : s)));
+        }
+      } else {
+        setLoadingSubStream(false);
+      }
+      return;
+    }
+    setLoadingSubStream(false);
   };
 
   const updateBufferedProgress = () => {
@@ -1238,6 +1307,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
             setBuffering(false);
             setSlowStall(false);
             updateBufferedProgress();
+            readBrowserAudioTracks();
           }}
           onPlaying={() => {
             setHasFirstFrame(true);
@@ -1693,15 +1763,33 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                   ))}
                 </div>
               ) : (
-                <div className="space-y-2 rounded-xl bg-white/[0.05] p-3 text-xs text-zinc-300">
+                <div className="space-y-2.5 rounded-xl bg-white/[0.05] p-3 text-xs text-zinc-300">
                   <p className="font-semibold text-white">
                     {audioHints.length > 0 ? `Detected: ${audioHints.join(', ')}` : 'Default Audio Track'}
                   </p>
-                  <p className="text-zinc-400">
+                  <p className="text-zinc-400 leading-relaxed">
                     {apiBase === null
-                      ? 'Vercel-এ MKV ডুয়াল-অডিও সুইচ করতে Settings-এ Proxy/Tunnel URL দিন অথবা VLC-তে খুলুন।'
+                      ? 'প্রক্সি ছাড়া Chrome/Edge ব্রাউজারে MKV-র একাধিক অডিও ট্র্যাক সুইচ করা যায় না। অন্য ভাষা শুনতে VLC / MX Player ব্যবহার করুন অথবা পিসিতে Start-DhakaFlix.bat চালান।'
                       : 'এই ফাইলে একটিই অডিও ট্র্যাক রয়েছে।'}
                   </p>
+                  {apiBase === null && (
+                    <div className="flex gap-2 pt-0.5">
+                      <a
+                        href={getVlcUrl(rawHttpUrl)}
+                        className="flex flex-1 items-center justify-center gap-1 rounded-lg bg-[#E50914] px-2.5 py-1.5 font-bold text-white hover:bg-red-700"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" />
+                        <span>Open in VLC</span>
+                      </a>
+                      <a
+                        href={getMxPlayerIntentUrl(rawHttpUrl, playback.videoTitle)}
+                        className="sm:hidden flex flex-1 items-center justify-center gap-1 rounded-lg bg-white/10 px-2.5 py-1.5 font-semibold text-white hover:bg-white/20"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" />
+                        <span>MX Player</span>
+                      </a>
+                    </div>
+                  )}
                 </div>
               )}
             </>
@@ -1712,7 +1800,9 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <h3 className="text-sm font-bold">Subtitles (CC)</h3>
-                  {loadingSubStream && <Loader2 className="h-3.5 w-3.5 animate-spin text-[#E50914]" />}
+                  {(loadingSubStream || loadingOnlineSubs) && (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-[#E50914]" />
+                  )}
                 </div>
                 <button type="button" onClick={() => setActiveMenu('none')} className="text-xs text-zinc-400">
                   Close
@@ -1758,6 +1848,19 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                     </button>
                   );
                 })}
+                {onlineSubs.map((sub) => (
+                  <button
+                    key={sub.id}
+                    type="button"
+                    onClick={() => handleSelectSubtitle(sub.id)}
+                    className={`flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold ${
+                      activeSubId === sub.id ? 'bg-[#E50914] text-white' : 'bg-white/10 text-zinc-200'
+                    }`}
+                  >
+                    <span className="truncate">{sub.label}</span>
+                    {activeSubId === sub.id && <Check className="h-3.5 w-3.5 shrink-0" />}
+                  </button>
+                ))}
               </div>
               <button
                 type="button"
