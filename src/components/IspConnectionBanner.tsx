@@ -75,10 +75,10 @@ export const IspConnectionBanner: React.FC<IspConnectionBannerProps> = ({
           <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-amber-400" />
           <div className="space-y-1">
             <p className="font-bold text-amber-200">
-              ব্রাউজার সেটিংস না বদলেই Vercel-এ সব MKV ও পোস্টার চালাতে চাইলে:
+              ব্রাউজার সেটিংস না বদলেই GitHub Pages-এ সব MKV ও পোস্টার চালাতে চাইলে:
             </p>
             <p className="text-xs text-amber-100/85 leading-relaxed">
-              <code className="rounded bg-black/40 px-1 text-white">172.16.50.x</code> প্রাইভেট HTTP ISP সার্ভার হওয়ায় ব্রাউজার HTTPS-এ ব্লক করে। পিসিতে একবার <strong>Start-DhakaFlix.bat</strong> বা <code className="rounded bg-black/40 px-1 text-white">npm run proxy</code> চালু রাখলে এই সাইট কোনো সেটিংস ছাড়াই অটো-কানেক্ট হয়ে সব MKV/Dual-Audio প্লে করবে।
+              <code className="rounded bg-black/40 px-1 text-white">172.16.50.x</code> প্রাইভেট HTTP ISP সার্ভার হওয়ায় ব্রাউজার HTTPS-এ ব্লক করে। পিসিতে একবার <strong>Start-DhakaFlix.bat</strong> চালু রাখলে কোনো সেটিংস ছাড়াই সব MKV ও ডুয়াল-অডিও প্লে হবে—অথবা সার্ভার ছাড়া চালাতে <strong>Setup Guide</strong> দেখুন।
             </p>
           </div>
         </div>

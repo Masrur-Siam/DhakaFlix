@@ -208,7 +208,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <h3 className="text-sm font-bold text-white">Remote / HTTPS Tunnel Proxy (Optional)</h3>
           </div>
           <p className="text-xs text-zinc-400 leading-relaxed">
-            <code className="text-zinc-200">172.16.50.x</code> একটি প্রাইভেট লোকাল ISP সার্ভার। বাসার বাইরে (SIM ডাটা / অন্য Wi-Fi) বা Vercel HTTPS থেকে ব্রাউজার সেটিংস না বদলেই পোস্টার ও মুভি দেখতে চাইলে বাসার পিসিতে <code className="text-zinc-200">npm run proxy</code> + Cloudflare Tunnel / Tailscale চালিয়ে সেই HTTPS লিংকটি নিচে দিন:
+            <code className="text-zinc-200">172.16.50.x</code> একটি প্রাইভেট লোকাল ISP সার্ভার। বাসার বাইরে বা <code className="text-zinc-200">https://masrur-siam.github.io/DhakaFlix/</code> থেকে ব্রাউজার সেটিংস না বদলেই সব MKV ও Dual-Audio দেখতে চাইলে <code className="text-zinc-200">npm run proxy</code> + Cloudflare Tunnel চালিয়ে সেই HTTPS লিংকটি নিচে দিন:
           </p>
 
           <input
@@ -290,7 +290,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           )}
         </div>
 
-        {/* Catalog & Vercel HTTPS Info */}
+        {/* Catalog & GitHub Pages HTTPS Info */}
         <div className="rounded-xl bg-sky-500/10 p-3.5 ring-1 ring-sky-500/25 space-y-1.5 text-xs text-sky-100">
           <div className="flex items-center gap-2 font-semibold text-sky-300">
             <Info className="h-4 w-4 shrink-0" />
@@ -307,7 +307,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </p>
             ) : (
               <p className="text-amber-300 leading-relaxed">
-                আপনি Vercel HTTPS-এ আছেন। কোনো ব্রাউজার সেটিংস না বদলেই চালাতে পিসিতে <code className="text-amber-100">Start-DhakaFlix.bat</code> অথবা <code className="text-amber-100">npm run proxy</code> চালু রাখুন (অটো-কানেক্ট হবে), অথবা Remote Tunnel URL দিন।
+                আপনি GitHub Pages HTTPS-এ আছেন। কোনো ব্রাউজার সেটিংস না বদলেই চালাতে পিসিতে <code className="text-amber-100">Start-DhakaFlix.bat</code> অথবা <code className="text-amber-100">npm run proxy</code> চালু রাখুন (অটো-কানেক্ট হবে), অথবা Remote Tunnel URL দিন।
               </p>
             )
           )}

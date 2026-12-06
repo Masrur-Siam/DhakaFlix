@@ -1,152 +1,105 @@
-# DhakaFlix — Netflix-Style Stream & Download Platform
+# DhakaFlix — Built-In Streaming & Download Platform
 
-A fast, lightweight, Netflix-style React + TypeScript + Tailwind web app and Node/FFmpeg streaming engine for DhakaFlix ISP media servers (`172.16.50.7`, `172.16.50.10`, `172.16.50.12`, `172.16.50.14`), indexing **39,565+ titles** across **17 categories** with **Latest FTP Uploads** and **Famous & Blockbuster Hits** always surfaced first.
+**Live Site:** https://masrur-siam.github.io/DhakaFlix/  
+**GitHub Repository:** https://github.com/Masrur-Siam/DhakaFlix
+
+A fast, lightweight Netflix-style web catalog and built-in FFmpeg media streaming engine for DhakaFlix ISP media servers (`172.16.50.7`, `172.16.50.10`, `172.16.50.12`, `172.16.50.14`), indexing **39,565+ titles** across **17 categories** with **Latest FTP Uploads** and **Famous & Blockbuster Hits** surfaced first.
 
 ---
 
 ## Key Features
 
 - **Latest FTP Uploads & Famous Hits First:** Automatically ranks newest server uploads (`Latest FTP Uploads`) and top hits (`Famous & Blockbuster Hits`, IMDb Top 250, popular franchises & multi-season series) across the Hero Banner, home rows, and browse grid.
-- **Sharded Fast Loading (Zero Database):** Initial load fetches only the lightweight `home.json` index, lazy-loading category shards (`cat-*.json`) and episode buckets (`episodes-0..15.json`) on demand. Watch history, resume timestamps, My List bookmarks, and watched markers live purely in browser `localStorage`, with a one-click **Clear All Cache & Browser Data** option in Settings.
-- **Universal MKV & Dual-Audio Browser Playback:** Live `ffprobe` track detection and on-the-fly fragmented MP4 (`/api/remux`) streaming convert MKV containers and `AC3 / EAC3 / DTS / TrueHD` audio into browser-compatible AAC, letting you switch audio tracks (`Hindi`, `English`, `Bengali`, etc.) inside any browser.
-- **Mobile & HEVC 10-bit Black-Video Fix:** Automatically detects `HEVC (Main 10 / yuv420p10le)` or unsupported video codecs (as well as runtime zero-dimension black frames) and transcodes on-the-fly to universal 8-bit H.264 (`libx264 -profile:v main -pix_fmt yuv420p`), plus a manual **Fix Black Video (Mobile H.264)** toggle in Quality settings.
-- **Live Embedded, Zero-Server Online & External Subtitles:** Streams embedded MKV subtitle tracks progressively as WebVTT (`/api/subtitle-stream`), discovers `.srt` / `.vtt` files in the FTP folder (`/api/subtitles`), and fetches **zero-server online subtitles** (Bengali, English, Hindi via CORS-enabled OpenSubtitles + Cinemeta) even when no PC proxy server is running—plus local `.srt`/`.vtt` upload, borderless transparent rendering, size presets (`SM / MD / LG`), and sync adjustment (`±0.5s`).
-- **Built-In MX Player / VLC-Inspired Controls (Netflix-Clean UI):**
-  - Edge-to-edge full viewport (`100dvw × 100dvh`) with background scroll lock, Fullscreen toggle (`F` / iOS `webkitEnterFullscreen`), and **Mobile Rotate Screen** (Orientation Lock + CSS 90° landscape fallback).
-  - **4 Aspect Ratio / Zoom Modes (`Z` / `A`):** Cycle cleanly between `Fit`, `Fill / Crop`, `16:9`, and `Stretch` with an instant on-screen HUD indicator—plus **2-Finger Pinch-to-Zoom** on touch devices.
-  - **Sound, Contrast & Night Eye Comfort:** Independent Volume, Software Brightness (`30%–150%`), Contrast (`75%–135%`), and **Night Eye Comfort** warm filter toggle.
-  - **Playback & Navigation:** Speed (`0.25x–2.5x`), `-10s | Play/Pause | +10s`, YouTube-style buffered seekbar, `+85s` Skip Intro, Screen Lock, Quality presets (`Auto`, `720p`, `480p`, `360p`), and Auto-Play Next Episode.
-  - **Touch Gestures:** Double-tap left/right to seek `±10s`, horizontal swipe to scrub, vertical swipe on left/right halves for Brightness & Volume (automatically axis-remapped in rotated CSS landscape), and pinch to zoom.
-  - **Desktop Shortcuts:** `Space` / `K` play-pause, `F` fullscreen, `Z` / `A` aspect-ratio zoom, `M` mute, `←` / `→` seek ±10s, `↑` / `↓` volume, `/` search.
+- **Automatic New Upload Discovery:**
+  - **Live Proxy Scan (`/api/live-latest`):** Whenever the built-in Node/FFmpeg proxy is active, newly uploaded 2026 FTP movies are detected automatically on startup and prepended to **Latest FTP Uploads**.
+  - **Auto-Sync to GitHub Pages (`Auto-Sync-Catalog.bat`):** Periodically runs `npm run sync` and pushes updated catalog JSONs so https://masrur-siam.github.io/DhakaFlix/ refreshes automatically.
+- **Built-In FFmpeg Backend Streaming Engine (`scripts/media-proxy.mjs`):**
+  - Implements resilient MKV/MP4 container demuxing (`-err_detect ignore_err`, `-fflags +genpts+discardcorrupt`), `ffprobe` track detection, and fragmented MP4 (`/api/remux`) live streaming.
+  - Converts `AC3 / EAC3 / DTS / TrueHD` audio (`-af aresample=async=1:first_pts=0`) into synced stereo AAC and transcodes `HEVC (x265 10-bit)` into universal 8-bit `H.264 (yuv420p)` so Dual Audio & MKVs play right inside the browser.
+- **Built-In Subtitles (No External App Needed):**
+  - Streams embedded MKV subtitle tracks progressively as WebVTT (`/api/subtitle-stream`).
+  - Discovers external `.srt` / `.vtt` files in the FTP folder (`/api/subtitles`).
+  - **Zero-Server Online Subtitles:** Automatically fetches **Bengali, English & Hindi** subtitles directly from CORS-enabled OpenSubtitles/Cinemeta endpoints even when no PC proxy server is running.
+  - Supports local `.srt`/`.vtt` upload, borderless transparent text styling, size presets (`SM / MD / LG`), and `±0.5s` sync offset.
+- **Full-Screen Touch & Desktop Player:**
+  - Edge-to-edge viewport (`100dvw × 100dvh`), Fullscreen (`F` / iOS `webkitEnterFullscreen`), and **Mobile Rotate Screen** (Orientation Lock + CSS 90° landscape fallback).
+  - **4 Aspect Ratio / Zoom Modes (`Z` / `A`):** `Fit`, `Fill / Crop`, `16:9`, and `Stretch` plus **2-Finger Pinch-to-Zoom**.
+  - **Sound, Brightness, Contrast & Night Eye Comfort**, Speed (`0.25x–2.5x`), `-10s | Play/Pause | +10s`, double-tap seek, swipe seek/volume/brightness, Screen Lock, and Auto-Play Next Episode.
+  - Clear diagnostic **Buffering Reasons Notice** inside the buffering overlay so users immediately know if an issue is due to ISP Wi-Fi, HTTPS Mixed-Content settings, codec compatibility, or slow bandwidth.
+- **Sharded Instant Loading & Zero Database:** Loads lightweight `home.json` first and lazy-loads category shards (`cat-*.json`) and episode buckets (`episodes-0..15.json`). Watch history, My List, and resume timestamps stay in `localStorage` with a 1-click **Clear All Cache** button.
 
 ---
 
-## Why HTTP / Mixed-Content Blocking Happens on Vercel (and How to Bypass It)
+## Easy Setup Guide: PC, Smart TV & Mobile
 
-DhakaFlix servers (`172.16.50.7 / .10 / .12 / .14`) run on **private RFC 1918 IP addresses** over plain **HTTP** inside your ISP network:
-
-1. **Cloud hosts cannot reach private IPs:** Public serverless platforms like **Vercel, Netlify, or Cloudflare Pages** run on external cloud servers, so their backend cannot connect to `172.16.50.x`.
-2. **HTTPS Mixed Content blocking:** Because Vercel/Netlify serve pages over `https://`, browsers block or auto-upgrade `http://172.16.50.x` requests unless routed through a local or HTTPS tunnel proxy.
-3. **Browser MKV codec limits:** Even without HTTPS blocking, browsers cannot natively decode `HEVC Main 10` or `AC3/DTS` inside `.mkv` files without the local FFmpeg proxy.
-
-Below are the zero-browser-settings ways to run smoothly on **PC** and **Mobile**.
-
----
-
-## Running on PC (With or Without a Server)
-
-### Option A: Zero-Server Mode on PC (`Start-PC-Direct.bat`)
-No Node.js proxy or FFmpeg server needed at runtime. Double-click **`Start-PC-Direct.bat`** (uses Windows' built-in PowerShell HTTP server on `http://localhost:8080/`).
-- Because it serves over plain `http://`, browsers do **not** block `172.16.50.x` posters or direct H.264/MP4 streams.
-- The frontend auto-detects that no Node `/health` proxy is active and connects directly to `172.16.50.x` (use **Open in VLC** / **Direct Tab** for unsupported HEVC/AC3 MKV codecs).
-
-### Option B: Vercel 24/7 Even When Your Server PC is OFF
-All **39,554+ movies & series**, Search, My List, and Watch History run 100% from static CDN JSON files on Vercel even when your PC is completely turned off:
-- **On PC Browser (No Server Needed):** Click the address-bar icon → **Site settings → Insecure content → Allow** once, then reload to load posters and browser-compatible streams straight from `172.16.50.x`. Use **Play in Direct Tab** or **Open in VLC Player** for HEVC/AC3 MKVs.
-- **On Android / iOS (PC Off):** Tap **MX Player** or **Open in VLC Player** inside any movie/series detail card to stream MKV & dual-audio tracks directly over ISP Wi-Fi.
-- Look for the in-app **Setup Guide** button (header & footer) and embedded **GitHub Repository** links (`https://github.com/Masrur-Siam/DhakaFlix`) for interactive instructions right inside the website.
-
-### Option C: Full FFmpeg Engine (`Start-DhakaFlix.bat` / `npm run dev`)
-Double-click **`Start-DhakaFlix.bat`** (or run `npm run dev`).
-- Opens `http://localhost:5173/` automatically with full FFmpeg MKV Dual Audio switching, progressive WebVTT subtitle extraction, and mobile/PC H.264 transcoding.
-- Also enables the **Auto Loopback Bridge** on port `8787`/`5173` (`Access-Control-Allow-Private-Network: true`), so visiting your Vercel HTTPS site on the same PC auto-connects with zero browser settings *(click Allow if Chrome prompts for Local Network Access the first time)*.
+### 1. PC Setup (Windows / Mac / Linux)
+- **Zero-Setup Online (PC Server Off):**
+  1. Open **https://masrur-siam.github.io/DhakaFlix/** while connected to a DhakaFlix-supported ISP Wi-Fi.
+  2. Click the Lock / Site Info icon in your browser address bar → **Site settings → Insecure content → Allow**, then reload once.
+  3. Browse everything, enjoy automatic Bengali/English/Hindi online subtitles, and stream browser-compatible movies directly (or click **Play in Direct Tab** / **Download**).
+- **Zero Chrome Settings (No Node Proxy Server):**
+  - Clone/download this repository and double-click **`Start-PC-Direct.bat`** to open on `http://localhost:8080/`.
+- **Full Built-In FFmpeg Mode (MKV Dual Audio + x265 10-bit Transcoding):**
+  - Requires **Node.js 18+** and **FFmpeg / FFprobe** in `PATH`:
+    ```bash
+    git clone https://github.com/Masrur-Siam/DhakaFlix.git
+    cd DhakaFlix
+    npm install
+    npm run dev
+    ```
+  - On Windows, simply double-click **`Start-DhakaFlix.bat`**. Visiting `https://masrur-siam.github.io/DhakaFlix/` on the same PC also auto-connects to the local bridge.
 
 ---
 
-## Running on Mobile (Android & iOS)
+### 2. Smart TV Setup (Android TV / Google TV / Samsung / LG)
+- **Option A — Same Wi-Fi via TV Browser (Best for MKV Dual Audio):**
+  1. Start **`Start-DhakaFlix.bat`** on your PC.
+  2. Open **Settings** on PC to copy the **Mobile/LAN URL** (e.g. `http://192.168.0.103:5173/`).
+  3. Open that URL in your Smart TV browser (TV Bro, Chrome, Amazon Silk, Samsung Internet) and press Fullscreen (`F`).
+- **Option B — Direct TV Browser or Cast (PC Off):**
+  1. Open **`https://masrur-siam.github.io/DhakaFlix/`** in your TV browser (allow Mixed/Insecure content if prompted), or cast a Chrome tab from your PC directly to the TV.
 
-Choose whichever setup fits your situation best:
+---
 
-### Method 1: Same Home Wi-Fi (Full In-Browser Player with FFmpeg)
-1. Start the server on your PC using **`Start-DhakaFlix.bat`** or `npm run dev`.
-2. Check the PC LAN URL (shown in the terminal as `Network: http://<YOUR-PC-IP>:5173/`, or open **Settings** on PC to copy the **Mobile Same Wi-Fi Link**).
-3. Open `http://<YOUR-PC-IP>:5173/` on your phone browser.
-4. Everything plays inside the mobile browser over HTTP—zero mixed-content blocking, full MKV Dual Audio, embedded subtitles, automatic mobile H.264 transcoding, and Rotate Screen button.
-
-### Method 2: Use the Vercel Site on Mobile Anywhere (Wi-Fi or Mobile Data)
-Use a free **Cloudflare Quick Tunnel** on your home PC so your Vercel `https://` site talks to an `https://` tunnel:
-1. Install `cloudflared` once on Windows PC:
-   ```powershell
-   winget install Cloudflare.cloudflared
-   ```
-2. Double-click **`Start-DhakaFlix-Mobile.bat`** (or run `npm run proxy` + `cloudflared tunnel --url http://localhost:8787`).
-3. Copy the generated `https://xxxx.trycloudflare.com` URL and either:
-   - Paste it in **Settings → Remote / HTTPS Tunnel Proxy**, and tap **Copy** on the **1-Tap Mobile Share Link**, or
-   - Open your Vercel URL directly with `?proxy=`:
+### 3. Mobile Setup (Android & iPhone)
+- **Same Wi-Fi (Full In-Browser Player):**
+  1. Run **`Start-DhakaFlix.bat`** on your PC and copy your LAN URL from **Settings** (e.g. `http://192.168.0.103:5173/`).
+  2. Open it on any mobile browser (Chrome, Safari, Firefox, Samsung Internet) for full MKV Dual Audio, subtitles, pinch-zoom, touch swipe controls, and Rotate Screen.
+- **Anywhere Over Internet (Tunnel):**
+  1. Install Cloudflare Tunnel once: `winget install Cloudflare.cloudflared`
+  2. Run **`Start-DhakaFlix-Mobile.bat`** and open the 1-Tap link on your phone:
      ```text
-     https://your-vercel-app.vercel.app/?proxy=https://xxxx.trycloudflare.com
+     https://masrur-siam.github.io/DhakaFlix/?proxy=https://your-tunnel.trycloudflare.com
      ```
-   Opening that `?proxy=` link automatically saves the proxy URL on your phone with zero typing.
-
-### Method 3: On Home Wi-Fi Without Running a PC
-If your PC is turned off and your phone is connected directly to your DhakaFlix ISP Wi-Fi:
-- Open any movie or series detail modal on Vercel and tap **MX Player** (Android) or **Open in VLC Player** (Android/iOS). External native players connect directly to `http://172.16.50.x` over your ISP LAN with hardware MKV, Dual Audio, and subtitle support.
+- **Online With Your Personal PC Completely OFF (All Browsers):**
+  - Browse all 39,565+ titles, Latest FTP Uploads, Famous Hits & automatic Bengali/English/Hindi subtitles anytime at `https://masrur-siam.github.io/DhakaFlix/`.
+  - **To make every HEVC / Dual-Audio MKV play inside mobile & PC browsers 24/7 while your own PC is OFF:** DhakaFlix servers (`172.16.50.x`) sit on private ISP IPs without CORS headers, so static GitHub Pages alone cannot intercept/transcode raw MKV streams in browser JS. Hosting `scripts/media-proxy.mjs` (+ `ffmpeg`) on an always-on **BDIX VPS** (that can reach `172.16.50.x`) or a low-power home device (Raspberry Pi / spare Android Termux + Cloudflare Tunnel) and setting **`VITE_DEFAULT_PROXY_URL`** in the GitHub Actions workflow/build makes every visitor stream every MKV directly in any browser with zero PC and zero setup.
 
 ---
 
-## Prerequisites & Commands
+## Automatic Catalog Sync (`Auto-Sync-Catalog.bat` & `npm run sync`)
 
-- **Node.js** 18+
-- **FFmpeg & FFprobe** installed in system `PATH` (for MKV Dual Audio, live WebVTT subtitles, and H.264 mobile transcoding)
-
-```bash
-# Install dependencies
-npm install
-
-# Run full app + integrated local media/FFmpeg proxy (ports 5173)
-npm run dev
-
-# Run standalone media/FFmpeg proxy only (port 8787, for Vercel bridge / Cloudflare Tunnel)
-npm run proxy
-
-# Production build (TypeScript check + Vite bundle -> dist/)
-npm run build
-
-# Re-crawl DhakaFlix HTTP servers to update public/data/ catalog JSONs
-npm run sync
-```
+- **Manual refresh:** Run `npm run sync` anytime on a DhakaFlix ISP network.
+- **Automatic Windows sync:** Run **`Auto-Sync-Catalog.bat`** (or schedule it with Windows Task Scheduler) to scan all 17 categories every 4 hours and automatically push new FTP uploads to GitHub Pages.
+- **Live proxy boost:** While `media-proxy.mjs` or `npm run dev` runs, `/api/live-latest` checks 2026 FTP upload folders in real time when the homepage opens.
 
 ---
 
-## Proxy & API Endpoints (`scripts/media-proxy.mjs` & `vite.config.ts`)
+## Backend Proxy & API Endpoints (`scripts/media-proxy.mjs` & `vite.config.ts`)
 
 | Endpoint | Description |
 | :--- | :--- |
 | `GET /health` | Health check used by the frontend Auto Loopback Bridge (`{ ok: true, servers }`). |
-| `GET /api/network-info` | Returns non-internal IPv4 LAN addresses for easy mobile Wi-Fi access. |
-| `GET /api/probe?server=&path=` | Runs `ffprobe` (cached) to detect duration, video codec/profile/pixel-format, audio tracks, and embedded subtitle tracks. |
-| `GET /api/remux?...` | Live fragmented MP4 stream (`video/mp4`) with track selection, quality scaling (`720p/480p/360p`), and optional H.264 8-bit transcoding (`vtranscode=1`). |
-| `GET /api/subtitle-stream?...` | Streams embedded text subtitles (`subrip/ass/webvtt`) progressively in real time as WebVTT. |
-| `GET /api/subtitles?server=&dir=` | Discovers external `.srt` / `.vtt` subtitle files in the media directory. |
+| `GET /api/network-info` | Returns PC LAN IPv4 addresses for quick Smart TV & Mobile setup. |
+| `GET /api/live-latest?since=` | Live-scans newest 2026 FTP upload folders for titles added after `home.json` build time. |
+| `GET /api/probe?server=&path=` | Runs `ffprobe` (cached) for duration, video codec/bit-depth, audio tracks, and subtitle tracks. |
+| `GET /api/remux?...` | Live fMP4 stream (`video/mp4`) with dual-audio track selection, quality presets, and H.264 8-bit transcoding. |
+| `GET /api/subtitle-stream?...` | Progressive real-time WebVTT extraction for embedded MKV text subtitles. |
+| `GET /api/subtitles?server=&dir=` | Discovers external `.srt` / `.vtt` subtitle files in the FTP folder. |
 | `GET /proxy/{7\|10\|12\|14}/...` | Range-capable HTTP streaming proxy with CORS & Private Network Access headers. |
 
 ---
 
-## Always-On Online Mode (Even When Your Personal PC is OFF)
+## GitHub Pages Deployment
 
-### 1. Zero-Server Cloud Mode (Vercel / GitHub Pages Directly)
-Even when your personal PC is completely turned off:
-- All **39,565+ titles**, Latest FTP Uploads, Famous Hits, Search, Watch History, and My List run 24/7.
-- **Online Bengali, English & Hindi Subtitles** fetch automatically with zero server via `v3-cinemeta.strem.io` + `opensubtitles-v3.strem.io`.
-- **Direct In-Browser Video (MP4 / H.264):** On PC Chrome/Edge, enable **Site Settings → Insecure content → Allow** once so `http://172.16.50.x` streams directly without any PC server. *(Note: `172.16.50.x` has no CORS headers and browsers lack native AC3/DTS/HEVC-MKV track switching without FFmpeg, so for unsupported HEVC/Dual-Audio MKVs with PC off, use the built-in VLC/MX fallback links or Option 2 below.)*
-
-### 2. Zero External Player Mode (Any Browser, Main PC Always OFF)
-To make **every single MKV, HEVC 10-bit movie, Dual-Audio track switch, and Embedded Subtitle** play natively inside ANY PC or mobile browser with your personal PC completely OFF:
-1. Run `node scripts/media-proxy.mjs` (plus `ffmpeg`) on an always-on **Bangladesh BDIX VPS** (where `172.16.50.7/.10/.12/.14` is reachable) OR an always-on low-power home device (Raspberry Pi / spare Android phone with Termux + `cloudflared` tunnel).
-2. Set **`VITE_DEFAULT_PROXY_URL=https://your-always-on-proxy.example.com`** in your Vercel Project Environment Variables and redeploy.
-3. Every browser on PC & Mobile will then automatically route through your always-on proxy with **zero settings and zero external player required**.
-
----
-
-## Deploying to Vercel
-
-1. Push this repository to GitHub.
-2. Import the project in **Vercel** (`Framework Preset: Vite`, Build Command: `npm run build`, Output Directory: `dist`).
-3. *(Optional)* Set `VITE_DEFAULT_PROXY_URL` in Vercel Environment Variables if you host an always-on HTTPS proxy/tunnel.
-4. SPA routing is pre-configured via `vercel.json`.
-
-## Deploying to GitHub Pages (`masrur-siam.github.io/DhakaFlix`)
-
-1. This repo includes `.github/workflows/deploy-pages.yml` and relative asset paths (`base: './'` + `import.meta.env.BASE_URL`).
-2. On GitHub, open **Repository Settings → Pages → Build and deployment → Source** and choose **GitHub Actions** (if the repo is private on a free plan, make it Public first).
-3. Every push to `main` automatically builds and publishes to `https://masrur-siam.github.io/DhakaFlix/`.
+`.github/workflows/deploy-pages.yml` automatically builds (`base: './'` + `import.meta.env.BASE_URL`) and publishes `./dist` to **`https://masrur-siam.github.io/DhakaFlix/`** on every push to `main`.

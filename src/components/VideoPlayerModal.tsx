@@ -39,9 +39,7 @@ import {
   extractAudioHints,
   formatDuration,
   getEffectiveApiBase,
-  getMxPlayerIntentUrl,
   getRawFolderName,
-  getVlcUrl,
   isHttpsOrigin,
   prefetchProbeMedia,
   subscribeLocalBridge,
@@ -154,6 +152,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   const [buffering, setBuffering] = useState(true);
   const [hasFirstFrame, setHasFirstFrame] = useState(false);
   const [slowStall, setSlowStall] = useState(false);
+  const [showBufferInfo, setShowBufferInfo] = useState(false);
   const [blackVideoWarning, setBlackVideoWarning] = useState(false);
   const [muted, setMuted] = useState(false);
   const [volume, setVolume] = useState(1);
@@ -421,6 +420,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     markedRef.current = false;
     setVideoError('');
     setSlowStall(false);
+    setShowBufferInfo(false);
     setBlackVideoWarning(false);
     setHasFirstFrame(false);
     setPosterFailed(false);
@@ -1476,7 +1476,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
             setBuffering(false);
             setVideoError(
               isHttpsOrigin() && apiBase === null
-                ? 'Vercel (HTTPS) থেকে প্রাইভেট HTTP ISP সার্ভার (172.16.50.x) ব্রাউজারের নিয়মে সরাসরি ব্লক হয় অথবা MKV কোডেক সাপোর্ট করে না। ব্রাউজার সেটিংস না বদলেই চালাতে পিসিতে Start-DhakaFlix.bat বা npm run proxy চালান (অটো-কানেক্ট হবে), অথবা নিচে Direct HTTP Tab / VLC ব্যবহার করুন।'
+                ? 'HTTPS (masrur-siam.github.io) ব্রাউজারে প্রাইভেট HTTP ISP সার্ভার (172.16.50.x) নিরাপত্তা নিয়মে সরাসরি ব্লক হয়েছে অথবা MKV কোডেক সাপোর্ট করছে না। ব্রাউজারে প্লে করতে Setup Guide দেখুন অথবা Direct Tab / Download ব্যবহার করুন।'
                 : 'ব্রাউজারে এই ভিডিও ফাইলটি সরাসরি চালানো যায়নি (HEVC/MKV কোডেক অথবা FTP সার্ভার অপ্রাপ্য হতে পারে)।'
             );
           }}
@@ -1491,7 +1491,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
           }`}
         />
 
-        {/* Black Video Warning Card (when browser plays audio-only without proxy/FFmpeg) */}
+        {/* Black Video Warning Card (when browser plays audio-only without FFmpeg backend) */}
         {blackVideoWarning && !videoError && (
           <div
             onClick={(e) => e.stopPropagation()}
@@ -1501,9 +1501,9 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
               <div className="flex items-start gap-2.5">
                 <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-400" />
                 <div>
-                  <h4 className="text-sm font-bold text-amber-200">Audio Only — HEVC/MKV Video Blocked by Browser</h4>
+                  <h4 className="text-sm font-bold text-amber-200">Audio Only — HEVC/MKV Video Unsupported</h4>
                   <p className="mt-1 text-xs text-zinc-300 leading-relaxed">
-                    এই MKV ফাইলের ভিডিও কোডেক (x265/HEVC) সরাসরি প্রক্সি ছাড়া ব্রাউজারে দেখা যায় না। ভিডিওসহ দেখতে নিচের প্লেয়ার ব্যবহার করুন অথবা পিসিতে <code className="text-white">Start-DhakaFlix.bat</code> চালান:
+                    এই MKV ফাইলের ভিডিও কোডেক (x265/HEVC) প্রক্সি/FFmpeg ব্যাকএন্ড ছাড়া সরাসরি এই ব্রাউজারে ডিকোড হয় না। সরাসরি ট্যাব/ডাউনলোড ব্যবহার করুন অথবা FFmpeg প্রক্সি চালু করুন:
                   </p>
                 </div>
               </div>
@@ -1517,24 +1517,10 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
             </div>
             <div className="grid grid-cols-2 gap-2 text-xs">
               <a
-                href={getVlcUrl(rawHttpUrl)}
-                className="flex items-center justify-center gap-1.5 rounded-lg bg-[#E50914] px-3 py-2 font-bold text-white hover:bg-red-700"
-              >
-                <ExternalLink className="h-3.5 w-3.5" />
-                <span>Open in VLC</span>
-              </a>
-              <a
-                href={getMxPlayerIntentUrl(rawHttpUrl, playback.videoTitle)}
-                className="flex items-center justify-center gap-1.5 rounded-lg bg-white/10 px-3 py-2 font-semibold text-white hover:bg-white/20"
-              >
-                <ExternalLink className="h-3.5 w-3.5" />
-                <span>MX Player</span>
-              </a>
-              <a
                 href={rawHttpUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex items-center justify-center gap-1.5 rounded-lg bg-white/10 px-3 py-2 font-semibold text-white hover:bg-white/20"
+                className="flex items-center justify-center gap-1.5 rounded-lg bg-[#E50914] px-3 py-2 font-bold text-white hover:bg-red-700"
               >
                 <ExternalLink className="h-3.5 w-3.5" />
                 <span>Direct Tab</span>
@@ -1599,6 +1585,16 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                   <Loader2 className="h-3.5 w-3.5 animate-spin text-[#E50914]" />
                 </div>
               </div>
+
+              <div className="rounded-lg bg-white/[0.04] p-2.5 text-[10.5px] leading-relaxed text-zinc-400 ring-1 ring-white/10 space-y-1">
+                <p className="font-semibold text-zinc-200">যদি ভিডিও চালু না হয় বা দেরি হয়, সম্ভাব্য কারণ:</p>
+                <ul className="list-disc pl-4 space-y-0.5">
+                  <li>আপনার Wi-Fi / ISP ঢাকাফ্লিক্স FTP (<code className="text-zinc-300">172.16.50.x</code>) সাপোর্ট না করা</li>
+                  <li>HTTPS ব্রাউজারে <code className="text-zinc-300">Insecure content</code> ব্লক থাকা (Site Settings-এ Allow দিন)</li>
+                  <li>ডিভাইস ব্রাউজারে HEVC (x265) / AC3 কোডেক বা FFmpeg প্রক্সি না থাকা</li>
+                  <li>দুর্বল ইন্টারনেট স্পিড বা সার্ভার ব্যস্ত থাকা</li>
+                </ul>
+              </div>
             </div>
           </div>
         )}
@@ -1607,19 +1603,39 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         {buffering && hasFirstFrame && !videoError && (
           <div
             onClick={(e) => e.stopPropagation()}
-            className="absolute top-14 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 rounded-full bg-black/75 px-3.5 py-1.5 text-xs font-semibold text-zinc-200 ring-1 ring-white/15 backdrop-blur-md"
+            className="absolute top-14 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-2 max-w-[92vw]"
           >
-            <Loader2 className="h-3.5 w-3.5 animate-spin text-[#E50914]" />
-            <span>Buffering...</span>
-            {slowStall && apiBase !== null && streamQuality !== '480' && (
+            <div className="flex items-center gap-2 rounded-full bg-black/80 px-3.5 py-1.5 text-xs font-semibold text-zinc-200 ring-1 ring-white/15 backdrop-blur-md">
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-[#E50914]" />
+              <span>Buffering...</span>
               <button
                 type="button"
-                onClick={() => switchStream(selectedAudioIdx, '480')}
-                className="ml-1 flex items-center gap-1 rounded-full bg-[#E50914] px-2 py-0.5 text-[11px] font-bold text-white hover:bg-red-700"
+                onClick={() => setShowBufferInfo((v) => !v)}
+                className="rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-bold text-amber-300 hover:bg-white/25"
               >
-                <Wifi className="h-3 w-3" />
-                <span>480p</span>
+                {showBufferInfo ? 'Hide' : 'Why?'}
               </button>
+              {slowStall && apiBase !== null && streamQuality !== '480' && (
+                <button
+                  type="button"
+                  onClick={() => switchStream(selectedAudioIdx, '480')}
+                  className="flex items-center gap-1 rounded-full bg-[#E50914] px-2 py-0.5 text-[11px] font-bold text-white hover:bg-red-700"
+                >
+                  <Wifi className="h-3 w-3" />
+                  <span>480p</span>
+                </button>
+              )}
+            </div>
+            {(showBufferInfo || slowStall) && (
+              <div className="w-72 sm:w-80 rounded-xl bg-[#14141c]/95 p-3 text-[11px] leading-relaxed text-zinc-300 ring-1 ring-white/15 backdrop-blur-md shadow-xl">
+                <p className="font-bold text-amber-300 mb-1">আপনার ডিভাইসে বাফার বা চালু না হওয়ার কারণ হতে পারে:</p>
+                <ul className="list-disc pl-4 space-y-0.5 text-zinc-400">
+                  <li>কম Wi-Fi স্পিড বা FTP সার্ভারে বেশি চাপ</li>
+                  <li>সার্ভার পরিবর্তন বা ফাইল রিমাক্স শুরু হতে সাময়িক দেরি</li>
+                  <li>ডিভাইসে HEVC (10-bit) / MKV কোডেক হার্ডওয়্যার সাপোর্ট না থাকা</li>
+                  <li>ISP নেটওয়ার্কে <code className="text-zinc-300">172.16.50.x</code> ধীরগতি হওয়া</li>
+                </ul>
+              </div>
             )}
           </div>
         )}
@@ -1821,20 +1837,6 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                   <span>Play in Direct Tab</span>
                 </a>
                 <a
-                  href={getVlcUrl(rawHttpUrl)}
-                  className="flex items-center justify-center gap-2 rounded-lg bg-white/10 px-4 py-2.5 text-sm font-semibold text-white ring-1 ring-white/15 hover:bg-white/20"
-                >
-                  <ExternalLink className="h-4 w-4" />
-                  <span>Open in VLC Player</span>
-                </a>
-                <a
-                  href={getMxPlayerIntentUrl(rawHttpUrl, playback.videoTitle)}
-                  className="flex items-center justify-center gap-2 rounded-lg bg-white/10 px-4 py-2.5 text-sm font-semibold text-white ring-1 ring-white/15 hover:bg-white/20"
-                >
-                  <ExternalLink className="h-4 w-4" />
-                  <span>MX Player (Android)</span>
-                </a>
-                <a
                   href={rawHttpUrl}
                   download
                   target="_blank"
@@ -1905,33 +1907,15 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                   ))}
                 </div>
               ) : (
-                <div className="space-y-2.5 rounded-xl bg-white/[0.05] p-3 text-xs text-zinc-300">
+                <div className="space-y-2 rounded-xl bg-white/[0.05] p-3 text-xs text-zinc-300">
                   <p className="font-semibold text-white">
                     {audioHints.length > 0 ? `Detected: ${audioHints.join(', ')}` : 'Default Audio Track'}
                   </p>
                   <p className="text-zinc-400 leading-relaxed">
                     {apiBase === null
-                      ? 'প্রক্সি ছাড়া Chrome/Edge ব্রাউজারে MKV-র একাধিক অডিও ট্র্যাক সুইচ করা যায় না। অন্য ভাষা শুনতে VLC / MX Player ব্যবহার করুন অথবা পিসিতে Start-DhakaFlix.bat চালান।'
+                      ? 'প্রক্সি/FFmpeg ব্যাকএন্ড ছাড়া Chrome/Edge ব্রাউজার ডুয়াল-অডিও MKV ট্র্যাক পরিবর্তন করতে দেয় না। পিসিতে Start-DhakaFlix.bat বা FFmpeg প্রক্সি চালু থাকলে এখানেই সব ভাষা সুইচ হবে।'
                       : 'এই ফাইলে একটিই অডিও ট্র্যাক রয়েছে।'}
                   </p>
-                  {apiBase === null && (
-                    <div className="flex gap-2 pt-0.5">
-                      <a
-                        href={getVlcUrl(rawHttpUrl)}
-                        className="flex flex-1 items-center justify-center gap-1 rounded-lg bg-[#E50914] px-2.5 py-1.5 font-bold text-white hover:bg-red-700"
-                      >
-                        <ExternalLink className="h-3.5 w-3.5" />
-                        <span>Open in VLC</span>
-                      </a>
-                      <a
-                        href={getMxPlayerIntentUrl(rawHttpUrl, playback.videoTitle)}
-                        className="sm:hidden flex flex-1 items-center justify-center gap-1 rounded-lg bg-white/10 px-2.5 py-1.5 font-semibold text-white hover:bg-white/20"
-                      >
-                        <ExternalLink className="h-3.5 w-3.5" />
-                        <span>MX Player</span>
-                      </a>
-                    </div>
-                  )}
                 </div>
               )}
             </>
@@ -2296,18 +2280,13 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                   <span>Download File</span>
                 </a>
                 <a
-                  href={getVlcUrl(rawHttpUrl)}
+                  href={rawHttpUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
                   className="flex w-full items-center gap-2 rounded-lg bg-white/10 px-3 py-2 hover:bg-white/15"
                 >
                   <ExternalLink className="h-4 w-4" />
-                  <span>Open in VLC Player</span>
-                </a>
-                <a
-                  href={getMxPlayerIntentUrl(rawHttpUrl, playback.videoTitle)}
-                  className="flex w-full items-center gap-2 rounded-lg bg-white/10 px-3 py-2 hover:bg-white/15"
-                >
-                  <ExternalLink className="h-4 w-4" />
-                  <span>Open in MX Player (Android)</span>
+                  <span>Play in Direct Tab</span>
                 </a>
                 <button
                   type="button"

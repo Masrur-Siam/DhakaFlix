@@ -128,6 +128,120 @@ export async function handleProxyRequest(req, res) {
     return true;
   }
 
+  // Live scan of latest 2026 FTP upload folders so newly uploaded movies/series appear automatically
+  if (reqUrl.startsWith('/api/live-latest')) {
+    try {
+      const parsed = new URL(reqUrl, 'http://localhost');
+      const sinceMs = parseInt(parsed.searchParams.get('since') || '0', 10) || 0;
+      const yearDir = String(new Date().getFullYear());
+      const targets = [
+        { s: '14', c: 'english-1080p', k: 'movie', path: `/DHAKA-FLIX-14/English%20Movies%20%281080p%29/%28${yearDir}%29%201080p/` },
+        { s: '14', c: 'hindi', k: 'movie', path: `/DHAKA-FLIX-14/Hindi%20Movies/%28${yearDir}%29/` },
+        { s: '14', c: 'south-dubbed', k: 'movie', path: `/DHAKA-FLIX-14/SOUTH%20INDIAN%20MOVIES/Hindi%20Dubbed/%28${yearDir}%29/` },
+        { s: '7', c: 'english', k: 'movie', path: `/DHAKA-FLIX-7/English%20Movies/%28${yearDir}%29/` },
+        { s: '7', c: 'bangla', k: 'movie', path: `/DHAKA-FLIX-7/Kolkata%20Bangla%20Movies/%28${yearDir}%29/` },
+      ];
+
+      const fetchH5aiItems = async (origin, href) => {
+        const ctrl = new AbortController();
+        const t = setTimeout(() => ctrl.abort(), 3500);
+        try {
+          const r = await fetch(`${origin}${href}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+            body: `action=get&items[href]=${encodeURIComponent(href)}&items[what]=1`,
+            signal: ctrl.signal,
+          });
+          if (!r.ok) return [];
+          const d = await r.json();
+          return Array.isArray(d.items) ? d.items : [];
+        } catch {
+          return [];
+        } finally {
+          clearTimeout(t);
+        }
+      };
+
+      const foldersPerTarget = await Promise.all(
+        targets.map(async (tg) => {
+          const origin = FTP_SERVERS[tg.s];
+          const entries = await fetchH5aiItems(origin, tg.path);
+          return entries
+            .filter(
+              (e) =>
+                e.href &&
+                e.href.startsWith(tg.path) &&
+                e.href.endsWith('/') &&
+                e.href !== tg.path &&
+                (e.time || 0) > sinceMs
+            )
+            .sort((a, b) => (b.time || 0) - (a.time || 0))
+            .slice(0, 6)
+            .map((e) => ({ ...tg, folderHref: e.href, mtime: e.time || 0 }));
+        })
+      );
+
+      const candidateFolders = foldersPerTarget.flat().sort((a, b) => b.mtime - a.mtime).slice(0, 12);
+      const liveItems = (
+        await Promise.all(
+          candidateFolders.map(async (cf) => {
+            const files = await fetchH5aiItems(FTP_SERVERS[cf.s], cf.folderHref);
+            const vids = files.filter(
+              (f) =>
+                f.href &&
+                f.href.startsWith(cf.folderHref) &&
+                /\.(mkv|mp4|avi|m4v|webm)$/i.test(f.href) &&
+                !/sample/i.test(f.href)
+            );
+            if (vids.length === 0) return null;
+            vids.sort((a, b) => (b.size || 0) - (a.size || 0));
+            const poster = files.find(
+              (f) =>
+                f.href &&
+                f.href.startsWith(cf.folderHref) &&
+                /\.(jpe?g|png|webp)$/i.test(f.href) &&
+                !/back|banner/i.test(f.href)
+            );
+            const rawFolder = decodeURIComponent(cf.folderHref.split('/').filter(Boolean).pop() || 'Movie');
+            const yMatch = rawFolder.match(/\b(20\d{2})\b/);
+            const cleanTitle = rawFolder
+              .replace(/\(\s*(?:19|20)\d{2}\s*\).*/, '')
+              .replace(/\[.*?\]/g, '')
+              .trim() || rawFolder;
+            const relVid = vids[0].href.startsWith(cf.folderHref) ? vids[0].href.slice(cf.folderHref.length) : vids[0].href;
+            const relPoster = poster
+              ? poster.href.startsWith(cf.folderHref)
+                ? poster.href.slice(cf.folderHref.length)
+                : poster.href
+              : '';
+            return {
+              id: `live:${cf.s}:${cf.folderHref}`,
+              t: cleanTitle,
+              y: yMatch ? parseInt(yMatch[1], 10) : Number(yearDir),
+              q: /1080p/i.test(rawFolder) ? '1080p' : /720p/i.test(rawFolder) ? '720p' : '',
+              a: /dual/i.test(rawFolder) ? 'Dual Audio' : '',
+              c: cf.c,
+              k: cf.k,
+              s: cf.s,
+              d: cf.folderHref,
+              p: relPoster,
+              v: relVid,
+              sz: vids[0].size || 0,
+              mt: cf.mtime,
+            };
+          })
+        )
+      ).filter(Boolean);
+
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, items: liveItems }));
+    } catch {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: false, items: [] }));
+    }
+    return true;
+  }
+
   // Probe audio & subtitle streams inside MKV/MP4 via ffprobe
   if (reqUrl.startsWith('/api/probe?')) {
     try {
@@ -277,7 +391,18 @@ export async function handleProxyRequest(req, res) {
       !isScaled && !forceVideoTranscode && (vcodec === 'h264' || vcodec === 'hevc' || vcodec === 'vp9');
     const canCopyAudio = !isScaled && acodec === 'aac' && channels <= 2;
 
-    const args = ['-v', 'error', '-probesize', '2M', '-analyzeduration', '1500000', '-fflags', '+genpts+discardcorrupt'];
+    const args = [
+      '-v',
+      'error',
+      '-err_detect',
+      'ignore_err',
+      '-probesize',
+      '2M',
+      '-analyzeduration',
+      '1500000',
+      '-fflags',
+      '+genpts+discardcorrupt',
+    ];
     if (startSec > 0) {
       args.push('-ss', String(startSec));
     }
@@ -339,7 +464,7 @@ export async function handleProxyRequest(req, res) {
       args.push('-c:a', 'copy');
     } else {
       const audioBitrate = quality === '360' ? '96k' : '128k';
-      args.push('-c:a', 'aac', '-ac', '2', '-b:a', audioBitrate);
+      args.push('-af', 'aresample=async=1:first_pts=0', '-c:a', 'aac', '-ac', '2', '-b:a', audioBitrate);
     }
     args.push(
       '-frag_duration',

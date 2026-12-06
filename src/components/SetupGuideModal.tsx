@@ -6,12 +6,12 @@ import {
   ExternalLink,
   Github,
   Laptop,
-  ServerOff,
+  RefreshCw,
   Smartphone,
-  Terminal,
+  Tv,
   X,
 } from 'lucide-react';
-import { GITHUB_REPO_URL } from '../lib/catalog';
+import { GITHUB_PAGES_URL, GITHUB_REPO_URL } from '../lib/catalog';
 
 interface SetupGuideModalProps {
   open: boolean;
@@ -19,14 +19,14 @@ interface SetupGuideModalProps {
   onOpenSettings: () => void;
 }
 
-type GuideTab = 'no-server' | 'pc-direct' | 'full-proxy' | 'mobile';
+type GuideTab = 'pc' | 'tv' | 'mobile' | 'autosync';
 
 export const SetupGuideModal: React.FC<SetupGuideModalProps> = ({
   open,
   onClose,
   onOpenSettings,
 }) => {
-  const [tab, setTab] = useState<GuideTab>('no-server');
+  const [tab, setTab] = useState<GuideTab>('pc');
   const [copiedKey, setCopiedKey] = useState('');
 
   useEffect(() => {
@@ -62,9 +62,9 @@ export const SetupGuideModal: React.FC<SetupGuideModalProps> = ({
               <BookOpen className="h-5 w-5" />
             </div>
             <div>
-              <h2 className="text-lg sm:text-xl font-bold">DhakaFlix Setup &amp; GitHub Guide</h2>
+              <h2 className="text-lg sm:text-xl font-bold">DhakaFlix Easy Setup Guide</h2>
               <p className="text-xs text-zinc-400">
-                PC, Mobile &amp; Server-Off Vercel usage instructions
+                PC, Smart TV, Mobile &amp; Auto-Update guide for {GITHUB_PAGES_URL}
               </p>
             </div>
           </div>
@@ -78,77 +78,68 @@ export const SetupGuideModal: React.FC<SetupGuideModalProps> = ({
           </button>
         </div>
 
-        {/* GitHub Repo Banner */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-white/15 bg-white/[0.04] p-3.5">
-          <div className="flex items-center gap-3 min-w-0">
-            <Github className="h-6 w-6 shrink-0 text-white" />
+        {/* Live Site + GitHub Repo Banner */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-[#E50914]/35 bg-[#E50914]/10 p-3">
             <div className="min-w-0">
-              <p className="text-xs font-bold uppercase tracking-wider text-zinc-400">
-                GitHub Source Repository
-              </p>
-              <p className="truncate text-sm font-semibold text-white">
-                {GITHUB_REPO_URL}
-              </p>
+              <p className="text-[10px] font-bold uppercase tracking-wider text-red-300">Live Site Link</p>
+              <p className="truncate text-xs font-semibold text-white">{GITHUB_PAGES_URL}</p>
             </div>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
-              onClick={() => copy(GITHUB_REPO_URL, 'repo')}
-              className="flex items-center gap-1.5 rounded-lg bg-white/10 px-3 py-1.5 text-xs font-semibold text-zinc-200 hover:bg-white/20"
+              onClick={() => copy(GITHUB_PAGES_URL, 'pages')}
+              className="flex shrink-0 items-center gap-1 rounded-lg bg-[#E50914] px-2.5 py-1.5 text-xs font-bold text-white hover:bg-red-700"
             >
-              {copiedKey === 'repo' ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
-              <span>{copiedKey === 'repo' ? 'Copied' : 'Copy'}</span>
+              {copiedKey === 'pages' ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+              <span>{copiedKey === 'pages' ? 'Copied' : 'Copy'}</span>
             </button>
+          </div>
+
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-white/15 bg-white/[0.04] p-3">
+            <div className="flex items-center gap-2 min-w-0">
+              <Github className="h-5 w-5 shrink-0 text-white" />
+              <div className="min-w-0">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">GitHub Repo</p>
+                <p className="truncate text-xs font-semibold text-white">Masrur-Siam/DhakaFlix</p>
+              </div>
+            </div>
             <a
               href={GITHUB_REPO_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="flex items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-xs font-bold text-black hover:bg-zinc-200"
+              className="flex shrink-0 items-center gap-1 rounded-lg bg-white px-2.5 py-1.5 text-xs font-bold text-black hover:bg-zinc-200"
             >
               <ExternalLink className="h-3.5 w-3.5" />
-              <span>Open Repo</span>
+              <span>Open</span>
             </a>
           </div>
         </div>
 
-        {/* Mode Tabs */}
+        {/* Device Tabs */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
           <button
             type="button"
-            onClick={() => setTab('no-server')}
+            onClick={() => setTab('pc')}
             className={`flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 font-semibold ring-1 transition ${
-              tab === 'no-server'
-                ? 'bg-[#E50914] text-white ring-[#E50914]'
-                : 'bg-white/5 text-zinc-300 ring-white/10 hover:bg-white/10'
-            }`}
-          >
-            <ServerOff className="h-3.5 w-3.5 shrink-0" />
-            <span>Server PC Off</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('pc-direct')}
-            className={`flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 font-semibold ring-1 transition ${
-              tab === 'pc-direct'
+              tab === 'pc'
                 ? 'bg-[#E50914] text-white ring-[#E50914]'
                 : 'bg-white/5 text-zinc-300 ring-white/10 hover:bg-white/10'
             }`}
           >
             <Laptop className="h-3.5 w-3.5 shrink-0" />
-            <span>PC No-Server</span>
+            <span>PC Setup</span>
           </button>
           <button
             type="button"
-            onClick={() => setTab('full-proxy')}
+            onClick={() => setTab('tv')}
             className={`flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 font-semibold ring-1 transition ${
-              tab === 'full-proxy'
+              tab === 'tv'
                 ? 'bg-[#E50914] text-white ring-[#E50914]'
                 : 'bg-white/5 text-zinc-300 ring-white/10 hover:bg-white/10'
             }`}
           >
-            <Terminal className="h-3.5 w-3.5 shrink-0" />
-            <span>Full MKV Setup</span>
+            <Tv className="h-3.5 w-3.5 shrink-0" />
+            <span>Smart TV</span>
           </button>
           <button
             type="button"
@@ -160,104 +151,90 @@ export const SetupGuideModal: React.FC<SetupGuideModalProps> = ({
             }`}
           >
             <Smartphone className="h-3.5 w-3.5 shrink-0" />
-            <span>Mobile Guide</span>
+            <span>Mobile Setup</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('autosync')}
+            className={`flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 font-semibold ring-1 transition ${
+              tab === 'autosync'
+                ? 'bg-[#E50914] text-white ring-[#E50914]'
+                : 'bg-white/5 text-zinc-300 ring-white/10 hover:bg-white/10'
+            }`}
+          >
+            <RefreshCw className="h-3.5 w-3.5 shrink-0" />
+            <span>Auto Update</span>
           </button>
         </div>
 
         {/* Tab Contents */}
-        {tab === 'no-server' && (
+        {tab === 'pc' && (
           <div className="space-y-3 rounded-xl bg-white/[0.03] p-4 ring-1 ring-white/10 text-xs sm:text-sm text-zinc-300 leading-relaxed">
-            <h3 className="text-sm sm:text-base font-bold text-white">
-              Use Vercel 24/7 Even When Your Server PC is OFF
-            </h3>
-            <p>
-              All <strong>39,554+ movies &amp; series</strong>, Search, My List, and Watch History run 100% as static data on Vercel even when your PC is turned off. Because DhakaFlix media servers (<code className="text-white">172.16.50.7/.10/.12/.14</code>) are private ISP HTTP IPs, follow this when your server PC is off:
-            </p>
+            <h3 className="text-sm sm:text-base font-bold text-white">Easy Setup on PC (Windows / Mac / Linux)</h3>
             <ol className="list-decimal pl-5 space-y-2">
               <li>
-                <strong>On PC Browser (No Server Needed):</strong> Click the Lock/Tune icon in the address bar → <strong>Site settings → Insecure content → Allow</strong>, then reload. Posters and browser-compatible movies will play directly from DhakaFlix.
+                <strong>No-Server Direct Mode (Online GitHub Link):</strong> Open{' '}
+                <code className="text-white">{GITHUB_PAGES_URL}</code> on DhakaFlix Wi-Fi. Click the Lock/Site-Info icon next to the URL → <strong>Site settings → Insecure content → Allow</strong>, then reload once. Online Bengali/English/Hindi subtitles &amp; browser-supported movies play immediately!
               </li>
               <li>
-                <strong>For Unsupported MKV / HEVC / Dual Audio (No Server Needed):</strong> Inside any movie/episode or error popup, click <strong>Open in VLC Player</strong>, <strong>Play in Direct Tab</strong>, or <strong>Download</strong>.
+                <strong>No-Proxy HTTP Mode (Zero Chrome Settings):</strong> Double-click <code className="text-white">Start-PC-Direct.bat</code> to open on <code className="text-white">http://localhost:8080/</code>.
               </li>
               <li>
-                <strong>On Mobile (PC Off):</strong> Open any title on Vercel and tap <strong>MX Player</strong> (Android) or <strong>Open in VLC</strong> to stream every MKV &amp; audio track natively at full Wi-Fi speed.
+                <strong>Full Built-In FFmpeg Mode (MKV Dual Audio + x265 10-bit):</strong> Install Node.js + FFmpeg, then double-click <code className="text-white">Start-DhakaFlix.bat</code> (or run <code className="text-white">npm run dev</code>). Even <code className="text-white">{GITHUB_PAGES_URL}</code> auto-connects to it cleanly.
               </li>
             </ol>
           </div>
         )}
 
-        {tab === 'pc-direct' && (
+        {tab === 'tv' && (
           <div className="space-y-3 rounded-xl bg-white/[0.03] p-4 ring-1 ring-white/10 text-xs sm:text-sm text-zinc-300 leading-relaxed">
-            <h3 className="text-sm sm:text-base font-bold text-white">
-              Run on Windows PC Without Running a Node Proxy Server
-            </h3>
-            <p>
-              To browse posters and direct HTTP streams on PC over pure <code className="text-white">http://</code> (zero browser Mixed-Content settings, no Node proxy required while watching):
-            </p>
-            <div className="rounded-lg bg-black/50 p-3 font-mono text-xs text-emerald-300 space-y-1">
-              <p>git clone {GITHUB_REPO_URL}.git</p>
-              <p>cd DhakaFlix</p>
-              <p>Start-PC-Direct.bat</p>
-            </div>
-            <p className="text-xs text-zinc-400">
-              <strong>Start-PC-Direct.bat</strong> uses Windows&apos; built-in PowerShell HTTP server on{' '}
-              <code className="text-zinc-200">http://localhost:8080/</code> so browsers connect directly to{' '}
-              <code className="text-zinc-200">172.16.50.x</code> without HTTPS blocking. *(Note: Live MKV Dual Audio/HEVC transcoding still requires FFmpeg mode.)*
-            </p>
-          </div>
-        )}
-
-        {tab === 'full-proxy' && (
-          <div className="space-y-3 rounded-xl bg-white/[0.03] p-4 ring-1 ring-white/10 text-xs sm:text-sm text-zinc-300 leading-relaxed">
-            <h3 className="text-sm sm:text-base font-bold text-white">
-              Full Clone &amp; FFmpeg Setup (Dual Audio + Embedded Subtitles + Mobile H.264)
-            </h3>
-            <p className="text-xs text-zinc-400">
-              Requires <strong>Node.js 18+</strong> and <strong>FFmpeg / FFprobe</strong> in system PATH.
-            </p>
-            <div className="relative rounded-lg bg-black/60 p-3 font-mono text-xs text-sky-300 space-y-1">
-              <button
-                type="button"
-                onClick={() => copy(`git clone ${GITHUB_REPO_URL}.git\ncd DhakaFlix\nnpm install\nnpm run dev`, 'cmd')}
-                className="absolute right-2.5 top-2.5 flex items-center gap-1 rounded bg-white/10 px-2 py-1 text-[11px] font-sans font-semibold text-white hover:bg-white/20"
-              >
-                {copiedKey === 'cmd' ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
-                <span>{copiedKey === 'cmd' ? 'Copied' : 'Copy'}</span>
-              </button>
-              <p>git clone {GITHUB_REPO_URL}.git</p>
-              <p>cd DhakaFlix</p>
-              <p>npm install</p>
-              <p>npm run dev</p>
-            </div>
-            <ul className="list-disc pl-5 space-y-1.5 text-xs">
-              <li>On Windows, you can simply double-click <strong>Start-DhakaFlix.bat</strong>.</li>
-              <li>Open <code className="text-white">http://localhost:5173</code> on PC (or visit Vercel HTTPS—it auto-bridges to local port 8787/5173).</li>
-              <li>To refresh the 39,554+ title index from DhakaFlix servers anytime, run <code className="text-white">npm run sync</code>.</li>
-            </ul>
+            <h3 className="text-sm sm:text-base font-bold text-white">Easy Setup on Smart TV (Android TV / Google TV / WebOS / Tizen)</h3>
+            <ol className="list-decimal pl-5 space-y-2">
+              <li>
+                <strong>Same Wi-Fi TV Browser (Best for MKV &amp; Subtitles):</strong> Run <code className="text-white">Start-DhakaFlix.bat</code> on your home PC, open <strong>Settings</strong> on PC to see your LAN URL (e.g. <code className="text-white">http://192.168.0.103:5173/</code>), and open that address in your TV browser (TV Bro / Chrome / Silk / Samsung Browser).
+              </li>
+              <li>
+                <strong>TV Browser Directly (PC Off):</strong> Open <code className="text-white">{GITHUB_PAGES_URL}</code> in your TV browser (allow Mixed/Insecure Content if your TV browser asks), OR cast a Chrome tab from your PC/laptop directly to the TV!
+              </li>
+              <li>
+                <strong>Remote Navigation Tip:</strong> Use TV D-Pad arrows or mouse pointer on cards, press <strong>Fullscreen (F)</strong> for theater view, and enjoy built-in online subtitles on the big screen.
+              </li>
+            </ol>
           </div>
         )}
 
         {tab === 'mobile' && (
           <div className="space-y-3 rounded-xl bg-white/[0.03] p-4 ring-1 ring-white/10 text-xs sm:text-sm text-zinc-300 leading-relaxed">
-            <h3 className="text-sm sm:text-base font-bold text-white">
-              Watch on Mobile (Android &amp; iOS)
-            </h3>
+            <h3 className="text-sm sm:text-base font-bold text-white">Easy Setup on Mobile (Android &amp; iPhone)</h3>
             <ol className="list-decimal pl-5 space-y-2">
               <li>
-                <strong>Same Wi-Fi (PC On):</strong> Run <code className="text-white">Start-DhakaFlix.bat</code> on PC, check the LAN URL in{' '}
+                <strong>Same Wi-Fi Browser:</strong> Keep <code className="text-white">Start-DhakaFlix.bat</code> running on PC, open{' '}
                 <button type="button" onClick={() => { onClose(); onOpenSettings(); }} className="underline text-[#E50914] font-semibold">
                   Settings
                 </button>{' '}
-                (e.g. <code className="text-white">http://192.168.0.x:5173</code>), and open it on your phone. Full Dual Audio, subtitles &amp; Rotate Screen work directly in mobile Chrome/Safari.
+                to copy your <code className="text-white">http://192.168.x.x:5173/</code> link, and open it in mobile Chrome/Safari. Every MKV, Dual Audio track, subtitle, pinch-zoom &amp; Rotate Screen works inside the mobile browser.
               </li>
               <li>
-                <strong>Mobile Data / Anywhere (Tunnel):</strong> Run <code className="text-white">Start-DhakaFlix-Mobile.bat</code> (<code className="text-white">winget install Cloudflare.cloudflared</code> once) and open the 1-Tap <code className="text-white">?proxy=</code> link on your phone.
+                <strong>From Anywhere via GitHub Link:</strong> Run <code className="text-white">Start-DhakaFlix-Mobile.bat</code> (<code className="text-white">cloudflared</code>) and open the 1-tap <code className="text-white">{GITHUB_PAGES_URL}?proxy=...</code> link on your phone.
               </li>
               <li>
-                <strong>PC Off (Direct Wi-Fi):</strong> Tap <strong>MX Player</strong> (Android) or <strong>Open in VLC Player</strong> on any movie/episode card to play raw MKVs with zero PC required.
+                <strong>24/7 PC-Off Mode:</strong> Host <code className="text-white">scripts/media-proxy.mjs</code> on an always-on BDIX VPS or spare mini-device with <code className="text-white">VITE_DEFAULT_PROXY_URL</code> so every browser works even while your personal PC is turned off.
               </li>
             </ol>
+          </div>
+        )}
+
+        {tab === 'autosync' && (
+          <div className="space-y-3 rounded-xl bg-white/[0.03] p-4 ring-1 ring-white/10 text-xs sm:text-sm text-zinc-300 leading-relaxed">
+            <h3 className="text-sm sm:text-base font-bold text-white">Automatic FTP Server Sync (Always Latest Uploads)</h3>
+            <ul className="list-disc pl-5 space-y-2">
+              <li>
+                <strong>Instant Live Scan (<code className="text-white">/api/live-latest</code>):</strong> Whenever your local/BDIX proxy is connected, DhakaFlix automatically scans the newest FTP folders on startup and prepends fresh uploads directly to <strong>Latest FTP Uploads</strong>.
+              </li>
+              <li>
+                <strong>Auto-Update GitHub Pages (<code className="text-white">Auto-Sync-Catalog.bat</code>):</strong> Run <code className="text-white">Auto-Sync-Catalog.bat</code> on Windows (or add it to Windows Task Scheduler)—it runs <code className="text-white">npm run sync</code> every 4 hours and pushes new FTP titles straight to GitHub Pages automatically.
+              </li>
+            </ul>
           </div>
         )}
 

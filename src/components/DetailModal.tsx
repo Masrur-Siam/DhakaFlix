@@ -19,9 +19,7 @@ import {
   formatBytes,
   formatDuration,
   getEffectiveApiBase,
-  getMxPlayerIntentUrl,
   getRawFolderName,
-  getVlcUrl,
   loadSeriesEpisodes,
   prefetchProbeMedia,
   resolveItemPath,
@@ -343,20 +341,6 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                   <ExternalLink className="h-3.5 w-3.5" />
                   <span>Direct Tab</span>
                 </a>
-                <a
-                  href={getVlcUrl(rawMovieUrl)}
-                  className="flex items-center gap-1.5 rounded-lg bg-white/5 px-3 py-2.5 text-xs font-semibold text-zinc-300 ring-1 ring-white/15 hover:bg-white/15 hover:text-white"
-                >
-                  <ExternalLink className="h-3.5 w-3.5" />
-                  <span>VLC</span>
-                </a>
-                <a
-                  href={getMxPlayerIntentUrl(rawMovieUrl, item.t)}
-                  className="sm:hidden flex items-center gap-1.5 rounded-lg bg-white/5 px-3 py-2.5 text-xs font-semibold text-zinc-300 ring-1 ring-white/15 hover:bg-white/15 hover:text-white"
-                >
-                  <ExternalLink className="h-3.5 w-3.5" />
-                  <span>MX Player</span>
-                </a>
                 <button
                   type="button"
                   onClick={() => handleCopy(rawMovieUrl, 'movie')}
@@ -553,22 +537,6 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                             >
                               <Download className="h-3.5 w-3.5" />
                               <span>Download</span>
-                            </a>
-
-                            <a
-                              href={getVlcUrl(epUrl)}
-                              className="flex items-center gap-1 rounded-lg bg-white/5 px-2.5 py-1.5 text-xs font-semibold text-zinc-300 ring-1 ring-white/15 hover:bg-white/15 hover:text-white"
-                            >
-                              <ExternalLink className="h-3.5 w-3.5" />
-                              <span>VLC</span>
-                            </a>
-
-                            <a
-                              href={getMxPlayerIntentUrl(epUrl, cleanEpisodeName(ep.n))}
-                              className="sm:hidden flex items-center gap-1 rounded-lg bg-white/5 px-2.5 py-1.5 text-xs font-semibold text-zinc-300 ring-1 ring-white/15 hover:bg-white/15 hover:text-white"
-                            >
-                              <ExternalLink className="h-3.5 w-3.5" />
-                              <span>MX</span>
                             </a>
 
                             <button

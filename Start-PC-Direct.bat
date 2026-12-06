@@ -7,8 +7,8 @@ if not exist "dist\index.html" (
   if errorlevel 1 (
     echo ====================================================================
     echo   dist\index.html not found and npm is not installed.
-    echo   Please run "npm run build" once on a PC with Node.js, or use
-    echo   your Vercel deployment URL.
+    echo   Please run "npm run build" once on a PC with Node.js, or open:
+    echo   https://masrur-siam.github.io/DhakaFlix/
     echo ====================================================================
     pause
     exit /b 1
@@ -20,8 +20,8 @@ if not exist "dist\index.html" (
 echo ====================================================================
 echo   DhakaFlix Pure HTTP Mode (Zero Node Proxy Server)
 echo   Opening http://localhost:8080/
-echo   Note: Runs without Node/FFmpeg. Direct H.264/MP4 & posters play
-echo   straight from 172.16.50.x; use VLC/Download for HEVC/AC3 MKVs.
+echo   Direct HTTP streams load straight from 172.16.50.x with no
+echo   HTTPS Mixed-Content blocking.
 echo ====================================================================
 
 start "" "http://localhost:8080/"

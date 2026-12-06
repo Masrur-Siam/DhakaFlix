@@ -2,6 +2,7 @@ import { getSettings } from './storage';
 import type { CatalogData, CatalogItem, HomeCatalogData, SeasonGroup } from '../types';
 
 export const GITHUB_REPO_URL = 'https://github.com/Masrur-Siam/DhakaFlix';
+export const GITHUB_PAGES_URL = 'https://masrur-siam.github.io/DhakaFlix/';
 export const DEFAULT_ENV_PROXY_URL = (import.meta.env.VITE_DEFAULT_PROXY_URL || '').trim().replace(/\/$/, '');
 
 export const DEFAULT_SERVERS: Record<string, string> = {
@@ -352,15 +353,6 @@ export function cleanEpisodeName(filename: string): string {
     .replace(/\./g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-}
-
-export function getVlcUrl(httpUrl: string): string {
-  return `vlc://${httpUrl}`;
-}
-
-export function getMxPlayerIntentUrl(httpUrl: string, title: string): string {
-  const encodedTitle = encodeURIComponent(title);
-  return `intent:${httpUrl}#Intent;package=com.mxtech.videoplayer.ad;S.title=${encodedTitle};end`;
 }
 
 export function isHttpsOrigin(): boolean {

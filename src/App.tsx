@@ -13,6 +13,7 @@ import { VideoPlayerModal } from './components/VideoPlayerModal';
 import {
   cleanEpisodeName,
   detectLocalProxyBridge,
+  getEffectiveApiBase,
   GITHUB_REPO_URL,
   loadCatalog,
   loadCategoryItems,
@@ -125,7 +126,8 @@ export const App: React.FC = () => {
   const [playback, setPlayback] = useState<ActivePlayback | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
-  const [, setBridgeTick] = useState(0);
+  const [bridgeTick, setBridgeTick] = useState(0);
+  const [liveNewItems, setLiveNewItems] = useState<CatalogItem[]>([]);
 
   useEffect(() => {
     detectLocalProxyBridge();
@@ -170,6 +172,28 @@ export const App: React.FC = () => {
   useEffect(() => {
     fetchBoot();
   }, [fetchBoot]);
+
+  // Live background check for newly uploaded FTP movies/series when proxy/bridge is connected
+  useEffect(() => {
+    if (!homeCatalog) return;
+    void bridgeTick;
+    const apiBase = getEffectiveApiBase(settings.customProxyUrl);
+    if (apiBase === null) return;
+    const latestMt = homeCatalog.items.reduce((mx, it) => Math.max(mx, it.mt || 0), 0);
+    const sinceMs = latestMt || Date.parse(homeCatalog.generatedAt) || 0;
+    let cancelled = false;
+    fetch(`${apiBase}/api/live-latest?since=${sinceMs}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { ok?: boolean; items?: CatalogItem[] } | null) => {
+        if (!cancelled && d?.ok && Array.isArray(d.items) && d.items.length > 0) {
+          setLiveNewItems(d.items);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [homeCatalog, settings.customProxyUrl, bridgeTick]);
 
   // Lazy-load only the specific category shard or full catalog when browsing/searching
   useEffect(() => {
@@ -240,8 +264,11 @@ export const App: React.FC = () => {
     if (fullCatalog) {
       for (const it of fullCatalog.items) map.set(it.id, it);
     }
+    for (const it of liveNewItems) {
+      map.set(it.id, it);
+    }
     return map;
-  }, [homeCatalog, categoryShards, fullCatalog]);
+  }, [homeCatalog, categoryShards, fullCatalog, liveNewItems]);
 
   const categoryLabels = useMemo(() => {
     const map: Record<string, string> = {};
@@ -394,16 +421,22 @@ export const App: React.FC = () => {
   // Home Carousel Rows (from lightweight home.json: Latest FTP Uploads & Famous Hits first)
   const homeRows = useMemo(() => {
     if (!homeCatalog) return [];
-    const latestUploads = homeCatalog.latestIds
+    const baseLatest = homeCatalog.latestIds
       .map((id) => itemById.get(id))
       .filter((x): x is CatalogItem => Boolean(x));
+
+    const existingDirs = new Set(baseLatest.map((it) => `${it.s}:${it.d}`));
+    const mergedLatest = [
+      ...liveNewItems.filter((it) => !existingDirs.has(`${it.s}:${it.d}`)),
+      ...baseLatest,
+    ];
 
     const famousHits = (homeCatalog.famousIds || [])
       .map((id) => itemById.get(id))
       .filter((x): x is CatalogItem => Boolean(x));
 
     const rows: { id: string; title: string; subtitle?: string; items: CatalogItem[]; catId?: string }[] = [
-      { id: 'latest-ftp', title: 'Latest FTP Uploads', subtitle: 'Newest releases just added on DhakaFlix', items: latestUploads },
+      { id: 'latest-ftp', title: 'Latest FTP Uploads', subtitle: 'Newest releases just added on DhakaFlix', items: mergedLatest },
     ];
 
     if (famousHits.length > 0) {
