@@ -229,10 +229,10 @@ export const SetupGuideModal: React.FC<SetupGuideModalProps> = ({
             <h3 className="text-sm sm:text-base font-bold text-white">Automatic FTP Server Sync (Always Latest Uploads)</h3>
             <ul className="list-disc pl-5 space-y-2">
               <li>
-                <strong>Instant Live Scan (<code className="text-white">/api/live-latest</code>):</strong> Whenever your local/BDIX proxy is connected, DhakaFlix automatically scans the newest FTP folders on startup and prepends fresh uploads directly to <strong>Latest FTP Uploads</strong>.
+                <strong>Instant Live Scan (<code className="text-white">/api/live-latest</code> + <code className="text-white">/api/live-episodes</code>):</strong> Whenever your local/BDIX proxy is connected, DhakaFlix checks the newest Movie &amp; Series FTP folders automatically on open and every 3 minutes in the background—new movies &amp; series become immediately playable without rebuilding.
               </li>
               <li>
-                <strong>Auto-Update GitHub Pages (<code className="text-white">Auto-Sync-Catalog.bat</code>):</strong> Run <code className="text-white">Auto-Sync-Catalog.bat</code> on Windows (or add it to Windows Task Scheduler)—it runs <code className="text-white">npm run sync</code> every 4 hours and pushes new FTP titles straight to GitHub Pages automatically.
+                <strong>1-Click Windows Auto-Sync (<code className="text-white">Install-AutoSync-Task.bat</code>):</strong> Double-click <code className="text-white">Install-AutoSync-Task.bat</code> once to register a background task that runs every 3 hours while your PC is on and automatically updates <code className="text-white">https://masrur-siam.github.io/DhakaFlix/</code> with new uploads (or run <code className="text-white">Auto-Sync-Catalog.bat</code> anytime).
               </li>
             </ul>
           </div>

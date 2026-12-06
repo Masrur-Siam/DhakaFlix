@@ -128,7 +128,7 @@ export async function handleProxyRequest(req, res) {
     return true;
   }
 
-  // Live scan of latest 2026 FTP upload folders so newly uploaded movies/series appear automatically
+  // Live scan of latest FTP upload folders (Movies + Korean/TV/Anime Series)
   if (reqUrl.startsWith('/api/live-latest')) {
     try {
       const parsed = new URL(reqUrl, 'http://localhost');
@@ -138,13 +138,18 @@ export async function handleProxyRequest(req, res) {
         { s: '14', c: 'english-1080p', k: 'movie', path: `/DHAKA-FLIX-14/English%20Movies%20%281080p%29/%28${yearDir}%29%201080p/` },
         { s: '14', c: 'hindi', k: 'movie', path: `/DHAKA-FLIX-14/Hindi%20Movies/%28${yearDir}%29/` },
         { s: '14', c: 'south-dubbed', k: 'movie', path: `/DHAKA-FLIX-14/SOUTH%20INDIAN%20MOVIES/Hindi%20Dubbed/%28${yearDir}%29/` },
+        { s: '14', c: 'south', k: 'movie', path: `/DHAKA-FLIX-14/SOUTH%20INDIAN%20MOVIES/South%20Movies/${yearDir}/` },
+        { s: '14', c: 'animation-1080p', k: 'movie', path: `/DHAKA-FLIX-14/Animation%20Movies%20%281080p%29/` },
         { s: '7', c: 'english', k: 'movie', path: `/DHAKA-FLIX-7/English%20Movies/%28${yearDir}%29/` },
         { s: '7', c: 'bangla', k: 'movie', path: `/DHAKA-FLIX-7/Kolkata%20Bangla%20Movies/%28${yearDir}%29/` },
+        { s: '14', c: 'korean-series', k: 'series', path: `/DHAKA-FLIX-14/KOREAN%20TV%20%26%20WEB%20Series/` },
+        { s: '12', c: 'tv-series', k: 'series', path: `/DHAKA-FLIX-12/TV-WEB-Series/`, bucketed: true },
+        { s: '10', c: 'anime', k: 'series', path: `/DHAKA-FLIX-10/Anime%20%26%20Cartoon%20TV%20Series/`, bucketed: true },
       ];
 
       const fetchH5aiItems = async (origin, href) => {
         const ctrl = new AbortController();
-        const t = setTimeout(() => ctrl.abort(), 3500);
+        const t = setTimeout(() => ctrl.abort(), 3800);
         try {
           const r = await fetch(`${origin}${href}`, {
             method: 'POST',
@@ -165,7 +170,31 @@ export async function handleProxyRequest(req, res) {
       const foldersPerTarget = await Promise.all(
         targets.map(async (tg) => {
           const origin = FTP_SERVERS[tg.s];
-          const entries = await fetchH5aiItems(origin, tg.path);
+          let entries = await fetchH5aiItems(origin, tg.path);
+          if (tg.bucketed) {
+            const buckets = entries
+              .filter((e) => e.href && e.href.startsWith(tg.path) && e.href.endsWith('/') && e.href !== tg.path)
+              .sort((a, b) => (b.time || 0) - (a.time || 0))
+              .slice(0, 2);
+            const nested = await Promise.all(
+              buckets.map(async (bk) => {
+                const subEntries = await fetchH5aiItems(origin, bk.href);
+                return subEntries
+                  .filter(
+                    (e) =>
+                      e.href &&
+                      e.href.startsWith(bk.href) &&
+                      e.href.endsWith('/') &&
+                      e.href !== bk.href &&
+                      (e.time || 0) > sinceMs
+                  )
+                  .sort((a, b) => (b.time || 0) - (a.time || 0))
+                  .slice(0, 4);
+              })
+            );
+            entries = nested.flat();
+            return entries.map((e) => ({ ...tg, folderHref: e.href, mtime: e.time || 0 }));
+          }
           return entries
             .filter(
               (e) =>
@@ -181,7 +210,7 @@ export async function handleProxyRequest(req, res) {
         })
       );
 
-      const candidateFolders = foldersPerTarget.flat().sort((a, b) => b.mtime - a.mtime).slice(0, 12);
+      const candidateFolders = foldersPerTarget.flat().sort((a, b) => b.mtime - a.mtime).slice(0, 18);
       const liveItems = (
         await Promise.all(
           candidateFolders.map(async (cf) => {
@@ -193,7 +222,10 @@ export async function handleProxyRequest(req, res) {
                 /\.(mkv|mp4|avi|m4v|webm)$/i.test(f.href) &&
                 !/sample/i.test(f.href)
             );
-            if (vids.length === 0) return null;
+            const subfolders = files.filter(
+              (f) => f.href && f.href.startsWith(cf.folderHref) && f.href.endsWith('/') && f.href !== cf.folderHref
+            );
+            if (vids.length === 0 && (cf.k !== 'series' || subfolders.length === 0)) return null;
             vids.sort((a, b) => (b.size || 0) - (a.size || 0));
             const poster = files.find(
               (f) =>
@@ -202,26 +234,45 @@ export async function handleProxyRequest(req, res) {
                 /\.(jpe?g|png|webp)$/i.test(f.href) &&
                 !/back|banner/i.test(f.href)
             );
-            const rawFolder = decodeURIComponent(cf.folderHref.split('/').filter(Boolean).pop() || 'Movie');
+            const rawFolder = decodeURIComponent(cf.folderHref.split('/').filter(Boolean).pop() || 'Title');
             const yMatch = rawFolder.match(/\b(20\d{2})\b/);
-            const cleanTitle = rawFolder
-              .replace(/\(\s*(?:19|20)\d{2}\s*\).*/, '')
-              .replace(/\[.*?\]/g, '')
-              .trim() || rawFolder;
-            const relVid = vids[0].href.startsWith(cf.folderHref) ? vids[0].href.slice(cf.folderHref.length) : vids[0].href;
+            const cleanTitle =
+              rawFolder
+                .replace(/\(\s*(?:TV\s*Series|TV\s*Cartoon|19|20)[^)]*\).*/i, '')
+                .replace(/\[.*?\]/g, '')
+                .trim() || rawFolder;
             const relPoster = poster
               ? poster.href.startsWith(cf.folderHref)
                 ? poster.href.slice(cf.folderHref.length)
                 : poster.href
               : '';
+            if (cf.k === 'series') {
+              return {
+                id: `live:${cf.s}:${cf.folderHref}`,
+                t: cleanTitle,
+                y: yMatch ? parseInt(yMatch[1], 10) : Number(yearDir),
+                q: /1080p/i.test(rawFolder) ? '1080p' : /720p/i.test(rawFolder) ? '720p' : '',
+                a: /dual/i.test(rawFolder) ? 'Dual Audio' : /multi/i.test(rawFolder) ? 'Multi Audio' : '',
+                c: cf.c,
+                k: 'series',
+                s: cf.s,
+                d: cf.folderHref,
+                p: relPoster,
+                sz: 0,
+                mt: cf.mtime,
+                sc: subfolders.length || 1,
+                ec: vids.length || undefined,
+              };
+            }
+            const relVid = vids[0].href.startsWith(cf.folderHref) ? vids[0].href.slice(cf.folderHref.length) : vids[0].href;
             return {
               id: `live:${cf.s}:${cf.folderHref}`,
               t: cleanTitle,
               y: yMatch ? parseInt(yMatch[1], 10) : Number(yearDir),
               q: /1080p/i.test(rawFolder) ? '1080p' : /720p/i.test(rawFolder) ? '720p' : '',
-              a: /dual/i.test(rawFolder) ? 'Dual Audio' : '',
+              a: /dual/i.test(rawFolder) ? 'Dual Audio' : /multi/i.test(rawFolder) ? 'Multi Audio' : '',
               c: cf.c,
-              k: cf.k,
+              k: 'movie',
               s: cf.s,
               d: cf.folderHref,
               p: relPoster,
@@ -238,6 +289,61 @@ export async function handleProxyRequest(req, res) {
     } catch {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: false, items: [] }));
+    }
+    return true;
+  }
+
+  // On-demand episode discovery for live-detected series folders not yet in static episode buckets
+  if (reqUrl.startsWith('/api/live-episodes?')) {
+    try {
+      const parsed = new URL(reqUrl, 'http://localhost');
+      const serverKey = parsed.searchParams.get('server') || '12';
+      const dir = parsed.searchParams.get('dir') || '';
+      const targetUrl = buildTargetUrl(serverKey, dir);
+      if (!targetUrl) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: false, seasons: [] }));
+        return true;
+      }
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), 8000);
+      const r = await fetch(targetUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+        body: `action=get&search[href]=${encodeURIComponent(dir)}&search[pattern]=.&search[ignorecase]=true`,
+        signal: ctrl.signal,
+      }).finally(() => clearTimeout(t));
+
+      const data = r.ok ? await r.json() : { search: [] };
+      const rows = Array.isArray(data.search) ? data.search : [];
+      const seasonsMap = new Map();
+      for (const f of rows) {
+        if (!f.href || !f.href.startsWith(dir) || f.href.endsWith('/')) continue;
+        if (!/\.(mkv|mp4|avi|m4v|webm)$/i.test(f.href) || /sample/i.test(f.href)) continue;
+        const rel = f.href.slice(dir.length);
+        const parts = rel.split('/').filter(Boolean);
+        const seasonName = parts.length > 1 ? decodeURIComponent(parts[0]) : 'Main';
+        const fileName = decodeURIComponent(parts[parts.length - 1] || rel);
+        if (!seasonsMap.has(seasonName)) seasonsMap.set(seasonName, []);
+        seasonsMap.get(seasonName).push({
+          n: fileName,
+          p: rel,
+          sz: f.size || 0,
+          mt: f.time || 0,
+        });
+      }
+      const seasons = Array.from(seasonsMap.entries())
+        .map(([s, eps]) => ({
+          s,
+          eps: eps.sort((a, b) => a.n.localeCompare(b.n, undefined, { numeric: true })),
+        }))
+        .sort((a, b) => a.s.localeCompare(b.s, undefined, { numeric: true }));
+
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, seasons }));
+    } catch {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: false, seasons: [] }));
     }
     return true;
   }

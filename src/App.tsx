@@ -173,7 +173,7 @@ export const App: React.FC = () => {
     fetchBoot();
   }, [fetchBoot]);
 
-  // Live background check for newly uploaded FTP movies/series when proxy/bridge is connected
+  // Live background check for newly uploaded FTP movies/series (runs on open + every 3 mins when visible)
   useEffect(() => {
     if (!homeCatalog) return;
     void bridgeTick;
@@ -182,16 +182,28 @@ export const App: React.FC = () => {
     const latestMt = homeCatalog.items.reduce((mx, it) => Math.max(mx, it.mt || 0), 0);
     const sinceMs = latestMt || Date.parse(homeCatalog.generatedAt) || 0;
     let cancelled = false;
-    fetch(`${apiBase}/api/live-latest?since=${sinceMs}`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d: { ok?: boolean; items?: CatalogItem[] } | null) => {
-        if (!cancelled && d?.ok && Array.isArray(d.items) && d.items.length > 0) {
-          setLiveNewItems(d.items);
-        }
-      })
-      .catch(() => {});
+
+    const pullLiveLatest = () => {
+      fetch(`${apiBase}/api/live-latest?since=${sinceMs}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d: { ok?: boolean; items?: CatalogItem[] } | null) => {
+          if (!cancelled && d?.ok && Array.isArray(d.items) && d.items.length > 0) {
+            setLiveNewItems(d.items);
+          }
+        })
+        .catch(() => {});
+    };
+
+    pullLiveLatest();
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        pullLiveLatest();
+      }
+    }, 180000);
+
     return () => {
       cancelled = true;
+      window.clearInterval(timer);
     };
   }, [homeCatalog, settings.customProxyUrl, bridgeTick]);
 

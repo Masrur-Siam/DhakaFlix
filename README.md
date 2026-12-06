@@ -77,11 +77,11 @@ A fast, lightweight Netflix-style web catalog and built-in FFmpeg media streamin
 
 ---
 
-## Automatic Catalog Sync (`Auto-Sync-Catalog.bat` & `npm run sync`)
+## Automatic Catalog Sync (`Install-AutoSync-Task.bat` & `/api/live-latest`)
 
-- **Manual refresh:** Run `npm run sync` anytime on a DhakaFlix ISP network.
-- **Automatic Windows sync:** Run **`Auto-Sync-Catalog.bat`** (or schedule it with Windows Task Scheduler) to scan all 17 categories every 4 hours and automatically push new FTP uploads to GitHub Pages.
-- **Live proxy boost:** While `media-proxy.mjs` or `npm run dev` runs, `/api/live-latest` checks 2026 FTP upload folders in real time when the homepage opens.
+- **Real-time live discovery (`/api/live-latest` & `/api/live-episodes`):** While `media-proxy.mjs` or `npm run dev` runs, the app automatically scans the newest Movie, Korean, TV Series & Anime FTP folders on startup and every 3 minutes so newly uploaded titles appear and play immediately without rebuilding.
+- **1-Click Windows Task Scheduler (`Install-AutoSync-Task.bat`):** Double-click once to register a background task (`DhakaFlixAutoSync`) that runs `npm run sync` every 3 hours and pushes new FTP uploads straight to **`https://masrur-siam.github.io/DhakaFlix/`** automatically.
+- **Manual / Loop sync:** Run `npm run sync` or **`Auto-Sync-Catalog.bat`**.
 
 ---
 

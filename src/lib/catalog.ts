@@ -129,8 +129,24 @@ export function prefetchSeriesEpisodes(item: CatalogItem): void {
   loadSeriesEpisodes(item).catch(() => {});
 }
 
+const liveSeriesCache = new Map<string, SeasonGroup[]>();
+
 export async function loadSeriesEpisodes(item: CatalogItem): Promise<SeasonGroup[]> {
-  if (item.k !== 'series' || item.bk === undefined) return [];
+  if (item.k !== 'series') return [];
+  if (item.bk === undefined) {
+    const cached = liveSeriesCache.get(item.id);
+    if (cached) return cached;
+    const apiBase = getEffectiveApiBase(getSettings().customProxyUrl);
+    if (apiBase === null) return [];
+    const res = await fetch(
+      `${apiBase}/api/live-episodes?server=${encodeURIComponent(item.s)}&dir=${encodeURIComponent(item.d)}`
+    );
+    if (!res.ok) return [];
+    const data = (await res.json()) as { ok?: boolean; seasons?: SeasonGroup[] };
+    const seasons = data.seasons || [];
+    if (seasons.length > 0) liveSeriesCache.set(item.id, seasons);
+    return seasons;
+  }
   let bucket = bucketCache.get(item.bk);
   if (!bucket) {
     let pending = bucketPromiseCache.get(item.bk);
