@@ -83,7 +83,15 @@ interface LoadedSubTrack {
 }
 
 type StreamQuality = 'orig' | '720' | '480' | '360';
-type FitMode = 'contain' | 'cover';
+type FitMode = 'contain' | 'cover' | '16:9' | 'fill';
+
+const FIT_MODE_ORDER: FitMode[] = ['contain', 'cover', '16:9', 'fill'];
+const FIT_MODE_LABELS: Record<FitMode, string> = {
+  contain: 'Fit',
+  cover: 'Fill / Crop',
+  '16:9': '16:9',
+  fill: 'Stretch',
+};
 
 const UNSUPPORTED_BROWSER_AUDIO = new Set(['ac3', 'eac3', 'dts', 'truehd', 'mlp', 'dca']);
 const UNSUPPORTED_BROWSER_VIDEO = new Set(['hevc', 'h265', 'av1', 'mpeg4', 'msmpeg4v3', 'wmv3', 'vc1']);
@@ -123,6 +131,8 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   const lockHintTimerRef = useRef<number | null>(null);
   const clickTimerRef = useRef<number | null>(null);
   const seekBadgeTimerRef = useRef<number | null>(null);
+  const zoomBadgeTimerRef = useRef<number | null>(null);
+  const pinchDistRef = useRef<number | null>(null);
   const subAbortRef = useRef<AbortController | null>(null);
   const embeddedSubCacheRef = useRef<Map<number, SubtitleCue[]>>(new Map());
   const userToggledSubRef = useRef(false);
@@ -148,6 +158,8 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   const [muted, setMuted] = useState(false);
   const [volume, setVolume] = useState(1);
   const [brightness, setBrightness] = useState(1);
+  const [contrast, setContrast] = useState(1);
+  const [nightComfort, setNightComfort] = useState(false);
   const [rawCurrentTime, setRawCurrentTime] = useState(0);
   const [rawDuration, setRawDuration] = useState(0);
   const [bufferedEnd, setBufferedEnd] = useState(0);
@@ -156,6 +168,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   const [copied, setCopied] = useState(false);
   const [showControls, setShowControls] = useState(true);
   const [fitMode, setFitMode] = useState<FitMode>('contain');
+  const [zoomBadge, setZoomBadge] = useState<string | null>(null);
   const [hoverSeek, setHoverSeek] = useState<{ pct: number; time: number } | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [cssLandscape, setCssLandscape] = useState(false);
@@ -438,6 +451,10 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     setSubOffset(0);
     setLocked(false);
     setCssLandscape(false);
+    setFitMode('contain');
+    setZoomBadge(null);
+    setContrast(1);
+    setNightComfort(false);
 
     if (!playback) return;
 
@@ -770,6 +787,24 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     }
   };
 
+  const applyFitMode = useCallback((mode: FitMode) => {
+    setFitMode(mode);
+    setZoomBadge(FIT_MODE_LABELS[mode]);
+    if (zoomBadgeTimerRef.current) window.clearTimeout(zoomBadgeTimerRef.current);
+    zoomBadgeTimerRef.current = window.setTimeout(() => setZoomBadge(null), 900);
+  }, []);
+
+  const cycleFitMode = useCallback(() => {
+    setFitMode((cur) => {
+      const idx = FIT_MODE_ORDER.indexOf(cur);
+      const next = FIT_MODE_ORDER[(idx + 1) % FIT_MODE_ORDER.length];
+      setZoomBadge(FIT_MODE_LABELS[next]);
+      if (zoomBadgeTimerRef.current) window.clearTimeout(zoomBadgeTimerRef.current);
+      zoomBadgeTimerRef.current = window.setTimeout(() => setZoomBadge(null), 900);
+      return next;
+    });
+  }, []);
+
   const handleClose = useCallback(() => {
     subAbortRef.current?.abort();
     persistNow();
@@ -799,6 +834,8 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         togglePlay();
       } else if (e.key.toLowerCase() === 'f') {
         toggleFullscreen();
+      } else if (e.key.toLowerCase() === 'a' || e.key.toLowerCase() === 'z') {
+        cycleFitMode();
       } else if (e.key.toLowerCase() === 'm') {
         if (videoRef.current) {
           videoRef.current.muted = !videoRef.current.muted;
@@ -830,7 +867,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [playback, locked, activeMenu, togglePlay, seekBy, handleClose, volume]);
+  }, [playback, locked, activeMenu, togglePlay, seekBy, handleClose, volume, cycleFitMode]);
 
   if (!playback) return null;
 
@@ -1085,7 +1122,15 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       bumpControls();
       return;
     }
+    if (e.touches.length === 2) {
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      pinchDistRef.current = Math.hypot(dx, dy);
+      touchStateRef.current = null;
+      return;
+    }
     if (e.touches.length !== 1) return;
+    pinchDistRef.current = null;
     const t = e.touches[0];
     const vid = videoRef.current;
     touchStateRef.current = {
@@ -1100,7 +1145,22 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   };
 
   const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
-    if (locked || !touchStateRef.current || e.touches.length !== 1) return;
+    if (locked) return;
+    if (e.touches.length === 2 && pinchDistRef.current !== null) {
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      const dist = Math.hypot(dx, dy);
+      const ratio = dist / Math.max(1, pinchDistRef.current);
+      if (ratio > 1.18) {
+        applyFitMode('cover');
+        pinchDistRef.current = dist;
+      } else if (ratio < 0.84) {
+        applyFitMode('contain');
+        pinchDistRef.current = dist;
+      }
+      return;
+    }
+    if (!touchStateRef.current || e.touches.length !== 1) return;
     const t = e.touches[0];
     const st = touchStateRef.current;
     const rawDx = t.clientX - st.startX;
@@ -1146,6 +1206,11 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
 
   const handleTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
     ignoreNextClickUntilRef.current = Date.now() + 450;
+    if (pinchDistRef.current !== null) {
+      if (e.touches.length === 0) pinchDistRef.current = null;
+      touchStateRef.current = null;
+      return;
+    }
     if (locked) return;
     if (activeMenu !== 'none') {
       touchStateRef.current = null;
@@ -1269,6 +1334,18 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
           <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
+              title={`Aspect Ratio / Zoom: ${FIT_MODE_LABELS[fitMode]} (Z)`}
+              onClick={cycleFitMode}
+              className={`flex h-9 items-center gap-1 rounded-full px-2.5 text-[11px] font-bold transition ${
+                fitMode !== 'contain' ? 'bg-[#E50914] text-white' : 'bg-black/40 text-white hover:bg-white/20'
+              }`}
+            >
+              <Scaling className="h-4 w-4" />
+              <span className="hidden sm:inline">{FIT_MODE_LABELS[fitMode]}</span>
+            </button>
+
+            <button
+              type="button"
               title="Rotate Screen (Landscape / Portrait)"
               onClick={toggleRotateScreen}
               className={`flex h-9 w-9 items-center justify-center rounded-full transition ${
@@ -1333,7 +1410,15 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
           autoPlay
           playsInline
           {...({ 'webkit-playsinline': 'true' } as Record<string, string>)}
-          style={{ filter: brightness !== 1 ? `brightness(${brightness})` : undefined }}
+          style={{
+            filter: [
+              brightness !== 1 ? `brightness(${brightness})` : '',
+              contrast !== 1 ? `contrast(${contrast})` : '',
+              nightComfort ? 'sepia(0.18) saturate(0.92)' : '',
+            ]
+              .filter(Boolean)
+              .join(' ') || undefined,
+          }}
           onLoadStart={() => setBuffering(true)}
           onWaiting={() => setBuffering(true)}
           onLoadedData={() => {
@@ -1395,7 +1480,15 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                 : 'ব্রাউজারে এই ভিডিও ফাইলটি সরাসরি চালানো যায়নি (HEVC/MKV কোডেক অথবা FTP সার্ভার অপ্রাপ্য হতে পারে)।'
             );
           }}
-          className={`absolute inset-0 h-full w-full ${fitMode === 'cover' ? 'object-cover' : 'object-contain'}`}
+          className={`absolute inset-0 m-auto ${
+            fitMode === 'cover'
+              ? 'h-full w-full object-cover'
+              : fitMode === 'fill'
+                ? 'h-full w-full object-fill'
+                : fitMode === '16:9'
+                  ? 'w-full aspect-video max-h-full object-cover'
+                  : 'h-full w-full object-contain'
+          }`}
         />
 
         {/* Black Video Warning Card (when browser plays audio-only without proxy/FFmpeg) */}
@@ -1607,6 +1700,15 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
             <span className="text-lg sm:text-xl font-extrabold text-white">
               {seekBadge.delta > 0 ? `+${seekBadge.delta}s »` : `« ${seekBadge.delta}s`}
             </span>
+          </div>
+        )}
+
+        {/* Aspect Ratio / Zoom Mode Toast (MX Player Style) */}
+        {zoomBadge && !gestureHud && (
+          <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center">
+            <div className="rounded-xl bg-black/80 px-5 py-2.5 text-sm font-extrabold uppercase tracking-wider text-white ring-1 ring-white/25 backdrop-blur-md shadow-2xl">
+              {zoomBadge}
+            </div>
           </div>
         )}
 
@@ -2101,6 +2203,52 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                   </button>
                 </div>
               </div>
+              <div className="space-y-1.5 border-t border-white/10 pt-3">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold text-zinc-200">Contrast</span>
+                  <span className="font-mono text-zinc-300">{Math.round(contrast * 100)}%</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setContrast((c) => Math.max(0.75, Number((c - 0.05).toFixed(2))))}
+                    className="rounded bg-white/10 px-2 py-1 text-xs font-bold"
+                  >
+                    -
+                  </button>
+                  <input
+                    type="range"
+                    aria-label="Contrast"
+                    min={75}
+                    max={135}
+                    value={Math.round(contrast * 100)}
+                    onChange={(e) => setContrast(Number(e.target.value) / 100)}
+                    className="h-1.5 flex-1 cursor-pointer accent-sky-400"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setContrast((c) => Math.min(1.35, Number((c + 0.05).toFixed(2))))}
+                    className="rounded bg-white/10 px-2 py-1 text-xs font-bold"
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+              <div className="flex items-center justify-between border-t border-white/10 pt-3 text-xs">
+                <div>
+                  <p className="font-semibold text-zinc-200">Night Eye Comfort</p>
+                  <p className="text-[10px] text-zinc-400">Softer warm filter for dark rooms</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setNightComfort((v) => !v)}
+                  className={`rounded-full px-3 py-1 font-bold transition ${
+                    nightComfort ? 'bg-amber-400 text-black' : 'bg-white/10 text-zinc-300'
+                  }`}
+                >
+                  {nightComfort ? 'ON' : 'OFF'}
+                </button>
+              </div>
             </>
           )}
 
@@ -2116,14 +2264,14 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    setFitMode((f) => (f === 'contain' ? 'cover' : 'contain'));
+                    cycleFitMode();
                     setActiveMenu('none');
                   }}
                   className="flex w-full items-center justify-between rounded-lg bg-white/10 px-3 py-2 hover:bg-white/15"
                 >
                   <span className="flex items-center gap-2">
                     <Scaling className="h-4 w-4" />
-                    <span>Screen Fit: {fitMode === 'cover' ? 'Fill Screen' : 'Original'}</span>
+                    <span>Aspect Ratio / Zoom: {FIT_MODE_LABELS[fitMode]}</span>
                   </span>
                 </button>
                 <button
@@ -2241,7 +2389,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
               }}
               className="rounded-lg bg-transparent px-1 sm:px-2 py-1.5 text-[11px] sm:text-xs font-semibold text-zinc-200 hover:bg-white/10 focus:outline-none"
             >
-              {[0.5, 0.75, 1, 1.25, 1.5, 2].map((r) => (
+              {[0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 2.5].map((r) => (
                 <option key={r} value={r} className="bg-zinc-900">
                   {r}x
                 </option>

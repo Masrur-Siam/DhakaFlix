@@ -2,6 +2,7 @@ import { getSettings } from './storage';
 import type { CatalogData, CatalogItem, HomeCatalogData, SeasonGroup } from '../types';
 
 export const GITHUB_REPO_URL = 'https://github.com/Masrur-Siam/DhakaFlix';
+export const DEFAULT_ENV_PROXY_URL = (import.meta.env.VITE_DEFAULT_PROXY_URL || '').trim().replace(/\/$/, '');
 
 export const DEFAULT_SERVERS: Record<string, string> = {
   '7': 'http://172.16.50.7',
@@ -240,6 +241,7 @@ export async function detectLocalProxyBridge(force = false): Promise<string | nu
 export function getEffectiveApiBase(customProxyUrl: string): string | null {
   const custom = customProxyUrl.trim().replace(/\/$/, '');
   if (custom) return custom;
+  if (DEFAULT_ENV_PROXY_URL) return DEFAULT_ENV_PROXY_URL;
   if (typeof window !== 'undefined' && !isHttpsOrigin() && sameOriginProxyActive) return '';
   return detectedLocalBridge;
 }
@@ -271,7 +273,7 @@ export function buildMediaUrl(
 
   if (typeof window !== 'undefined') {
     const settings = getSettings();
-    const proxyBase = settings.customProxyUrl.trim().replace(/\/$/, '');
+    const proxyBase = settings.customProxyUrl.trim().replace(/\/$/, '') || DEFAULT_ENV_PROXY_URL;
     if (proxyBase) {
       return `${proxyBase}/proxy/${serverKey}${cleanPath}`;
     }
