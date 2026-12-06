@@ -81,7 +81,7 @@ type StreamQuality = 'orig' | '720' | '480' | '360';
 type FitMode = 'contain' | 'cover';
 
 const UNSUPPORTED_BROWSER_AUDIO = new Set(['ac3', 'eac3', 'dts', 'truehd', 'mlp', 'dca']);
-const UNSUPPORTED_BROWSER_VIDEO = new Set(['mpeg4', 'msmpeg4v3', 'wmv3', 'vc1']);
+const UNSUPPORTED_BROWSER_VIDEO = new Set(['hevc', 'h265', 'av1', 'mpeg4', 'msmpeg4v3', 'wmv3', 'vc1']);
 
 const QUALITY_LABELS: Record<StreamQuality, string> = {
   orig: 'Auto',
@@ -89,29 +89,6 @@ const QUALITY_LABELS: Record<StreamQuality, string> = {
   '480': '480p',
   '360': '360p',
 };
-
-function isMobileBrowser(): boolean {
-  if (typeof navigator === 'undefined') return false;
-  return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
-}
-
-function browserSupportsHevc(): boolean {
-  if (typeof document === 'undefined') return false;
-  const v = document.createElement('video');
-  return (
-    v.canPlayType('video/mp4; codecs="hvc1.1.6.L93.B0"') !== '' ||
-    v.canPlayType('video/mp4; codecs="hev1.1.6.L93.B0"') !== ''
-  );
-}
-
-function browserSupports10BitHevc(): boolean {
-  if (typeof document === 'undefined') return false;
-  const v = document.createElement('video');
-  return (
-    v.canPlayType('video/mp4; codecs="hvc1.2.4.L120.B0"') !== '' ||
-    v.canPlayType('video/mp4; codecs="hev1.2.4.L120.B0"') !== ''
-  );
-}
 
 function mergeCueLists(existing: SubtitleCue[], incoming: SubtitleCue[]): SubtitleCue[] {
   if (existing.length === 0) return incoming;
@@ -475,14 +452,10 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         const pixLower = (data.videoPixFmt || '').toLowerCase();
         const profLower = (data.videoProfile || '').toLowerCase();
         const is10Bit = pixLower.includes('10') || profLower.includes('10');
-        const isMobile = isMobileBrowser();
-        const isHevc = vCodecLower === 'hevc' || vCodecLower === 'h265';
 
-        // Auto-transcode to universal 8-bit H.264 whenever codec/bit-depth isn't supported (Mobile OR PC Firefox/Edge/Chrome)
+        // Auto-transcode HEVC/H.265/10-bit/legacy codecs to universal 8-bit H.264 (yuv420p) for zero black-screen issues on PC & Mobile
         const needsVideoTranscode =
-          UNSUPPORTED_BROWSER_VIDEO.has(vCodecLower) ||
-          (isHevc && (isMobile || !browserSupportsHevc() || (is10Bit && !browserSupports10BitHevc()))) ||
-          (is10Bit && (isMobile || vCodecLower === 'h264'));
+          UNSUPPORTED_BROWSER_VIDEO.has(vCodecLower) || is10Bit;
         const needsAudioRemux =
           firstTrack && UNSUPPORTED_BROWSER_AUDIO.has(firstTrack.codec.toLowerCase());
 
@@ -832,9 +805,11 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
 
   const switchStream = (nextAudioIdx: number, nextQuality: StreamQuality, forceTranscode = forceVideoTranscode) => {
     const curPos = Math.max(0, Math.floor(effectiveCurrentTime));
+    const vCodecLower = probedVideoCodec.toLowerCase();
+    const keepTranscode = forceTranscode || UNSUPPORTED_BROWSER_VIDEO.has(vCodecLower);
     setSelectedAudioIdx(nextAudioIdx);
     setStreamQuality(nextQuality);
-    setForceVideoTranscode(forceTranscode);
+    setForceVideoTranscode(keepTranscode);
     setStreamOffset(curPos);
     setRawCurrentTime(0);
     setBufferedEnd(0);
@@ -843,7 +818,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     setBlackVideoWarning(false);
     setVideoError('');
     if (
-      !forceTranscode &&
+      !keepTranscode &&
       nextAudioIdx === 0 &&
       nextQuality === 'orig' &&
       !UNSUPPORTED_BROWSER_AUDIO.has((probedAudioTracks[0]?.codec || '').toLowerCase())
@@ -887,7 +862,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     const vid = videoRef.current;
     if (!vid) return;
     // Detect audio-playing-with-black-video (videoWidth === 0 when playback has started)
-    if (vid.readyState >= 2 && vid.videoWidth === 0 && vid.videoHeight === 0) {
+    if (vid.readyState >= 1 && vid.videoWidth === 0 && vid.videoHeight === 0 && vid.currentTime > 0.2) {
       if (apiBase !== null && !forceVideoTranscode) {
         switchStream(selectedAudioIdx, streamQuality === 'orig' ? '720' : streamQuality, true);
       } else {
@@ -926,6 +901,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     updateBufferedProgress();
     vid.play().catch(() => {});
     window.setTimeout(checkBlackVideoCodec, 900);
+    window.setTimeout(checkBlackVideoCodec, 2400);
   };
 
   const handleTimeUpdate = () => {
@@ -934,7 +910,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     setRawCurrentTime(vid.currentTime);
     updateBufferedProgress();
 
-    if (vid.currentTime > 0.8 && vid.videoWidth === 0 && !blackVideoWarning) {
+    if (vid.currentTime > 0.5 && vid.videoWidth === 0 && !blackVideoWarning) {
       checkBlackVideoCodec();
     }
 
@@ -1309,22 +1285,68 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                 : 'ব্রাউজারে এই ভিডিও ফাইলটি সরাসরি চালানো যায়নি (HEVC/MKV কোডেক অথবা FTP সার্ভার অপ্রাপ্য হতে পারে)।'
             );
           }}
-          className={`h-full w-full ${fitMode === 'cover' ? 'object-cover' : 'object-contain'}`}
+          className={`absolute inset-0 h-full w-full ${fitMode === 'cover' ? 'object-cover' : 'object-contain'}`}
         />
 
-        {/* Black Video Warning Banner (if browser plays audio-only without proxy) */}
+        {/* Black Video Warning Card (when browser plays audio-only without proxy/FFmpeg) */}
         {blackVideoWarning && !videoError && (
           <div
             onClick={(e) => e.stopPropagation()}
-            className="absolute top-14 left-1/2 -translate-x-1/2 z-30 flex flex-wrap items-center justify-center gap-2 rounded-full bg-amber-500 px-3.5 py-1.5 text-xs font-bold text-black shadow-lg"
+            className="absolute z-30 w-[92%] max-w-md rounded-2xl bg-[#16161e]/95 p-5 text-white ring-1 ring-amber-400/40 backdrop-blur-xl shadow-2xl space-y-3"
           >
-            <span>Video codec unsupported here —</span>
-            <a href={getVlcUrl(rawHttpUrl)} className="underline">
-              Open in VLC
-            </a>
-            <a href={getMxPlayerIntentUrl(rawHttpUrl, playback.videoTitle)} className="sm:hidden underline">
-              • MX Player
-            </a>
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-start gap-2.5">
+                <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-400" />
+                <div>
+                  <h4 className="text-sm font-bold text-amber-200">Audio Only — HEVC/MKV Video Blocked by Browser</h4>
+                  <p className="mt-1 text-xs text-zinc-300 leading-relaxed">
+                    এই MKV ফাইলের ভিডিও কোডেক (x265/HEVC) সরাসরি প্রক্সি ছাড়া ব্রাউজারে দেখা যায় না। ভিডিওসহ দেখতে নিচের প্লেয়ার ব্যবহার করুন অথবা পিসিতে <code className="text-white">Start-DhakaFlix.bat</code> চালান:
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setBlackVideoWarning(false)}
+                className="rounded-md bg-white/10 px-2 py-1 text-[11px] font-semibold text-zinc-300 hover:bg-white/20"
+              >
+                Hide
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              <a
+                href={getVlcUrl(rawHttpUrl)}
+                className="flex items-center justify-center gap-1.5 rounded-lg bg-[#E50914] px-3 py-2 font-bold text-white hover:bg-red-700"
+              >
+                <ExternalLink className="h-3.5 w-3.5" />
+                <span>Open in VLC</span>
+              </a>
+              <a
+                href={getMxPlayerIntentUrl(rawHttpUrl, playback.videoTitle)}
+                className="flex items-center justify-center gap-1.5 rounded-lg bg-white/10 px-3 py-2 font-semibold text-white hover:bg-white/20"
+              >
+                <ExternalLink className="h-3.5 w-3.5" />
+                <span>MX Player</span>
+              </a>
+              <a
+                href={rawHttpUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center justify-center gap-1.5 rounded-lg bg-white/10 px-3 py-2 font-semibold text-white hover:bg-white/20"
+              >
+                <ExternalLink className="h-3.5 w-3.5" />
+                <span>Direct Tab</span>
+              </a>
+              <a
+                href={rawHttpUrl}
+                download
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center justify-center gap-1.5 rounded-lg bg-white px-3 py-2 font-bold text-black hover:bg-zinc-200"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>Download</span>
+              </a>
+            </div>
           </div>
         )}
 
