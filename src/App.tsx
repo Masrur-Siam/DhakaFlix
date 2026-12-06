@@ -45,6 +45,48 @@ import type {
   WatchHistoryEntry,
 } from './types';
 
+const HOME_CATEGORY_PRIORITY = [
+  'english-1080p',
+  'hindi',
+  'tv-series',
+  'english',
+  'south-dubbed',
+  'korean-series',
+  'anime',
+  'imdb-250',
+  'animation-1080p',
+  'south',
+  'bangla',
+  'animation',
+  'foreign',
+  'documentary',
+  '3d',
+  'awards-shows',
+  'wrestling',
+];
+
+const FAMOUS_TITLE_RE =
+  /\b(avengers|spider-?man|batman|dark knight|inception|interstellar|godfather|shawshank|oppenheimer|dune|john wick|stranger things|breaking bad|game of thrones|house of the dragon|squid game|wednesday|money heist|solo leveling|attack on titan|jujutsu kaisen|one piece|demon slayer|naruto|deadpool|wolverine|avatar|titanic|joker|gladiator|jurassic|mission impossible|harry potter|lord of the rings|matrix|terminator|rrr|jawan|pathaan|pushpa|kgf|dangal|3 idiots|bahubali|kalki|animal|stree|mirzapur|panchayat|the boys|last of us|fallout|arcane|peaky blinders|vikings|sherlock|dexter|prison break|chernobyl|severance|parasite)\b/i;
+
+function scoreFamousItem(it: CatalogItem): number {
+  let score = 0;
+  if (it.c === 'imdb-250') score += 500;
+  if (FAMOUS_TITLE_RE.test(it.t)) score += 340;
+  if (it.q === '4K') score += 85;
+  else if (it.q === '1080p') score += 65;
+  if (it.a && /dual|multi/i.test(it.a)) score += 45;
+  if (it.k === 'series') {
+    if ((it.sc || 0) >= 3) score += 90;
+    else if ((it.ec || 0) >= 10) score += 55;
+  }
+  if ((it.y || 0) >= 2025) score += 95;
+  else if ((it.y || 0) >= 2022) score += 55;
+  else if ((it.y || 0) >= 2015) score += 25;
+  if (it.c === 'wrestling' || it.c === 'awards-shows') score -= 400;
+  score += (it.mt || 0) / 1e12;
+  return score;
+}
+
 function historyToFallbackItem(h: WatchHistoryEntry): CatalogItem {
   return {
     id: h.itemId,
@@ -349,18 +391,38 @@ export const App: React.FC = () => {
       .filter((x): x is CatalogItem => Boolean(x));
   }, [homeCatalog, itemById]);
 
-  // Home Carousel Rows (from lightweight home.json)
+  // Home Carousel Rows (from lightweight home.json: Latest FTP Uploads & Famous Hits first)
   const homeRows = useMemo(() => {
     if (!homeCatalog) return [];
-    const latest2026 = homeCatalog.latestIds
+    const latestUploads = homeCatalog.latestIds
+      .map((id) => itemById.get(id))
+      .filter((x): x is CatalogItem => Boolean(x));
+
+    const famousHits = (homeCatalog.famousIds || [])
       .map((id) => itemById.get(id))
       .filter((x): x is CatalogItem => Boolean(x));
 
     const rows: { id: string; title: string; subtitle?: string; items: CatalogItem[]; catId?: string }[] = [
-      { id: 'latest-2026', title: 'New Releases (2026)', subtitle: 'Fresh on DhakaFlix', items: latest2026 },
+      { id: 'latest-ftp', title: 'Latest FTP Uploads', subtitle: 'Newest releases just added on DhakaFlix', items: latestUploads },
     ];
 
-    for (const cat of homeCatalog.categories) {
+    if (famousHits.length > 0) {
+      rows.push({
+        id: 'famous-hits',
+        title: 'Famous & Blockbuster Hits',
+        subtitle: 'IMDb Top 250, popular franchises & hit series',
+        items: famousHits,
+        catId: 'imdb-250',
+      });
+    }
+
+    const orderedCategories = [...homeCatalog.categories].sort((a, b) => {
+      const ia = HOME_CATEGORY_PRIORITY.indexOf(a.id);
+      const ib = HOME_CATEGORY_PRIORITY.indexOf(b.id);
+      return (ia === -1 ? 999 : ia) - (ib === -1 ? 999 : ib);
+    });
+
+    for (const cat of orderedCategories) {
       const ids = homeCatalog.rowIds[cat.id] || [];
       const list = ids
         .map((id) => itemById.get(id))
@@ -432,6 +494,9 @@ export const App: React.FC = () => {
 
     if (sortMode === 'title') {
       return [...filtered].sort((a, b) => a.t.localeCompare(b.t));
+    }
+    if (sortMode === 'famous') {
+      return [...filtered].sort((a, b) => scoreFamousItem(b) - scoreFamousItem(a));
     }
     if (sortMode === 'year') {
       return [...filtered].sort((a, b) => (b.y || 0) - (a.y || 0) || (b.mt || 0) - (a.mt || 0));

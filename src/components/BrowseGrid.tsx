@@ -3,7 +3,7 @@ import { Filter, SlidersHorizontal, Trash2 } from 'lucide-react';
 import type { CatalogItem, CategoryInfo, WatchHistoryEntry } from '../types';
 import { MediaCard } from './MediaCard';
 
-export type SortMode = 'recent' | 'year' | 'title';
+export type SortMode = 'recent' | 'famous' | 'year' | 'title';
 
 interface BrowseGridProps {
   title: string;
@@ -190,7 +190,8 @@ export const BrowseGrid: React.FC<BrowseGridProps> = ({
           onChange={(e) => onSortChange(e.target.value as SortMode)}
           className="rounded-lg bg-zinc-900 px-3 py-2 text-xs sm:text-sm text-white ring-1 ring-white/15 focus:outline-none focus:ring-[#E50914]"
         >
-          <option value="recent">Recently Added</option>
+          <option value="recent">Latest FTP Uploads</option>
+          <option value="famous">Famous &amp; Popular</option>
           <option value="year">Release Year (Newest)</option>
           <option value="title">Title (A → Z)</option>
         </select>

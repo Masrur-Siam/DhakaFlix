@@ -403,10 +403,34 @@ function hashBucket(str, buckets = 16) {
   return h % buckets;
 }
 
+const NON_CORE_CATS = new Set(['wrestling', 'awards-shows']);
+const GENERIC_TITLE_RE = /^(ppv|episode|season|part|cd|disc|sample|bonus|extras?)$/i;
+const FAMOUS_TITLE_RE =
+  /\b(avengers|spider-?man|batman|dark knight|inception|interstellar|godfather|shawshank|oppenheimer|dune|john wick|stranger things|breaking bad|game of thrones|house of the dragon|squid game|wednesday|money heist|solo leveling|attack on titan|jujutsu kaisen|one piece|demon slayer|naruto|deadpool|wolverine|avatar|titanic|joker|gladiator|jurassic|mission impossible|harry potter|lord of the rings|matrix|terminator|rrr|jawan|pathaan|pushpa|kgf|dangal|3 idiots|bahubali|kalki|animal|stree|mirzapur|panchayat|the boys|last of us|fallout|arcane|peaky blinders|vikings|sherlock|dexter|prison break|chernobyl|severance|parasite)\b/i;
+
+function computeFamousScore(it) {
+  let score = 0;
+  if (it.c === 'imdb-250') score += 500;
+  if (FAMOUS_TITLE_RE.test(it.t)) score += 340;
+  if (it.q === '4K') score += 85;
+  else if (it.q === '1080p') score += 65;
+  if (it.a && /dual|multi/i.test(it.a)) score += 45;
+  if (it.k === 'series') {
+    if ((it.sc || 0) >= 3) score += 90;
+    else if ((it.ec || 0) >= 10) score += 55;
+  }
+  if ((it.y || 0) >= 2025) score += 95;
+  else if ((it.y || 0) >= 2022) score += 55;
+  else if ((it.y || 0) >= 2015) score += 25;
+  if (NON_CORE_CATS.has(it.c)) score -= 400;
+  score += ((it.mt || 0) / 1e12);
+  return score;
+}
+
 function writeFastShards(catalogPayload) {
   const { generatedAt, servers, categories, totalCount, items } = catalogPayload;
 
-  // 1. Per-category shards
+  // 1. Per-category shards (already sorted newest FTP upload mt first)
   const byCat = new Map();
   for (const cat of categories) byCat.set(cat.id, []);
   for (const it of items) {
@@ -417,32 +441,70 @@ function writeFastShards(catalogPayload) {
     fs.writeFileSync(path.join(OUT_DIR, `cat-${catId}.json`), JSON.stringify({ id: catId, items: list }));
   }
 
-  // 2. Tiny instant-boot home.json (~100-150 KB)
+  // 2. Tiny instant-boot home.json prioritizing Latest FTP Uploads & Famous Hits
   const homeItemMap = new Map();
   const addHomeItem = (it) => {
     if (!homeItemMap.has(it.id)) homeItemMap.set(it.id, it);
   };
 
+  // Latest FTP uploads strictly by mtime descending (excluding generic folders like PPV/wrestling)
+  const latestIds = [];
+  const seenLatestTitles = new Set();
+  for (const it of items) {
+    if (!it.p || NON_CORE_CATS.has(it.c) || GENERIC_TITLE_RE.test(it.t)) continue;
+    const norm = it.t.toLowerCase();
+    if (seenLatestTitles.has(norm)) continue;
+    seenLatestTitles.add(norm);
+    addHomeItem(it);
+    latestIds.push(it.id);
+    if (latestIds.length >= 18) break;
+  }
+
+  // Famous & Blockbuster hits across IMDb Top 250, popular franchises & multi-season series
+  const famousCandidates = items
+    .filter((it) => it.p && !NON_CORE_CATS.has(it.c) && !GENERIC_TITLE_RE.test(it.t))
+    .map((it) => ({ it, score: computeFamousScore(it) }))
+    .sort((a, b) => b.score - a.score);
+
+  const famousIds = [];
+  const seenFamousTitles = new Set();
+  const catCap = new Map();
+  for (const { it } of famousCandidates) {
+    const norm = it.t.toLowerCase();
+    if (seenFamousTitles.has(norm)) continue;
+    const cCount = catCap.get(it.c) || 0;
+    if (cCount >= 4) continue;
+    catCap.set(it.c, cCount + 1);
+    seenFamousTitles.add(norm);
+    addHomeItem(it);
+    famousIds.push(it.id);
+    if (famousIds.length >= 18) break;
+  }
+
+  // Hero Banner: blend Top Famous Hits & Top Newest 1080p/Series FTP uploads
   const featuredIds = [];
   const seenFeatTitles = new Set();
-  for (const it of items) {
-    if (it.p && (it.y === 2026 || it.y === 2025) && (it.q === '1080p' || it.k === 'series')) {
+  const pickFeatured = (list, targetCount) => {
+    let added = 0;
+    for (const id of list) {
+      if (added >= targetCount) break;
+      const it = homeItemMap.get(id);
+      if (!it || !it.p) continue;
+      if (it.k === 'movie' && it.q && it.q !== '1080p' && it.q !== '4K' && it.c !== 'imdb-250') continue;
       const norm = it.t.toLowerCase();
       if (seenFeatTitles.has(norm)) continue;
       seenFeatTitles.add(norm);
-      addHomeItem(it);
       featuredIds.push(it.id);
-      if (featuredIds.length >= 8) break;
+      added++;
     }
+  };
+  // Interleave top famous + top latest
+  for (let i = 0; i < 6 && featuredIds.length < 8; i++) {
+    if (latestIds[i]) pickFeatured([latestIds[i]], 1);
+    if (featuredIds.length < 8 && famousIds[i]) pickFeatured([famousIds[i]], 1);
   }
-
-  const latestIds = [];
-  for (const it of items) {
-    if (it.y === 2026 && it.p) {
-      addHomeItem(it);
-      latestIds.push(it.id);
-      if (latestIds.length >= 16) break;
-    }
+  if (featuredIds.length < 8) {
+    pickFeatured(latestIds, 8 - featuredIds.length);
   }
 
   const rowIds = {};
@@ -461,6 +523,7 @@ function writeFastShards(catalogPayload) {
     totalCount,
     featuredIds,
     latestIds,
+    famousIds,
     rowIds,
     items: Array.from(homeItemMap.values()),
   };

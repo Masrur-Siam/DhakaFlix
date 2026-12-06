@@ -49,6 +49,7 @@ export interface HomeCatalogData {
   totalCount: number;
   featuredIds: string[];
   latestIds: string[];
+  famousIds?: string[];
   rowIds: Record<string, string[]>;
   items: CatalogItem[];
 }
