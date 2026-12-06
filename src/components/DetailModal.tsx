@@ -332,10 +332,10 @@ export const DetailModal: React.FC<DetailModalProps> = ({
               <span>{allSeriesWatched ? 'Watched' : 'Mark Watched'}</span>
             </button>
 
-            {movieStreamUrl && (
+            {rawMovieUrl && (
               <>
                 <a
-                  href={movieStreamUrl}
+                  href={rawMovieUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="flex items-center gap-1.5 rounded-lg bg-white/10 px-3 py-2.5 text-xs font-semibold text-zinc-100 ring-1 ring-white/15 hover:bg-white/20"
@@ -359,7 +359,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                 </a>
                 <button
                   type="button"
-                  onClick={() => handleCopy(movieStreamUrl, 'movie')}
+                  onClick={() => handleCopy(rawMovieUrl, 'movie')}
                   className="flex items-center gap-1.5 rounded-lg bg-white/5 px-3 py-2.5 text-xs font-semibold text-zinc-300 ring-1 ring-white/15 hover:bg-white/15 hover:text-white"
                 >
                   <Copy className="h-3.5 w-3.5" />
@@ -377,7 +377,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
               </h3>
               <div className="space-y-2">
                 {item.parts.map((part) => {
-                  const url = buildMediaUrl(item.s, part.p, servers, item.d);
+                  const url = buildRawHttpUrl(item.s, part.p, servers, item.d);
                   return (
                     <div
                       key={part.p}
@@ -492,7 +492,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                     {filteredEpisodes.map((ep, idx) => {
                       const epKey = watchedKey(item.id, ep.p);
                       const epWatched = Boolean(watchedMap[epKey]);
-                      const epUrl = buildMediaUrl(item.s, ep.p, servers, item.d);
+                      const epUrl = buildRawHttpUrl(item.s, ep.p, servers, item.d);
                       const isCurrentInHistory = historyEntry?.episodePath === ep.p;
                       const originalIndex = activeSeason ? activeSeason.eps.indexOf(ep) : idx;
 
@@ -553,6 +553,22 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                             >
                               <Download className="h-3.5 w-3.5" />
                               <span>Download</span>
+                            </a>
+
+                            <a
+                              href={getVlcUrl(epUrl)}
+                              className="flex items-center gap-1 rounded-lg bg-white/5 px-2.5 py-1.5 text-xs font-semibold text-zinc-300 ring-1 ring-white/15 hover:bg-white/15 hover:text-white"
+                            >
+                              <ExternalLink className="h-3.5 w-3.5" />
+                              <span>VLC</span>
+                            </a>
+
+                            <a
+                              href={getMxPlayerIntentUrl(epUrl, cleanEpisodeName(ep.n))}
+                              className="sm:hidden flex items-center gap-1 rounded-lg bg-white/5 px-2.5 py-1.5 text-xs font-semibold text-zinc-300 ring-1 ring-white/15 hover:bg-white/15 hover:text-white"
+                            >
+                              <ExternalLink className="h-3.5 w-3.5" />
+                              <span>MX</span>
                             </a>
 
                             <button

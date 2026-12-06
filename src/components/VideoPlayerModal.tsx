@@ -128,6 +128,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   const userToggledSubRef = useRef(false);
   const activeSubIdRef = useRef('off');
   const lastTapRef = useRef<{ time: number; side: 'left' | 'right' }>({ time: 0, side: 'left' });
+  const ignoreNextClickUntilRef = useRef<number>(0);
 
   const touchStateRef = useRef<{
     startX: number;
@@ -713,15 +714,26 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
 
   const toggleFullscreen = async () => {
     const el = containerRef.current;
+    const vid = videoRef.current as (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | null;
     if (!el) return;
     try {
       if (!document.fullscreenElement) {
-        await el.requestFullscreen?.();
+        if (el.requestFullscreen) {
+          await el.requestFullscreen();
+        } else if (vid?.webkitEnterFullscreen) {
+          vid.webkitEnterFullscreen();
+        }
       } else {
         await document.exitFullscreen?.();
       }
     } catch {
-      // Fallback: CSS full viewport is already 100dvh x 100dvw
+      if (vid?.webkitEnterFullscreen) {
+        try {
+          vid.webkitEnterFullscreen();
+        } catch {
+          // Fallback: CSS full viewport is already 100dvh x 100dvw
+        }
+      }
     }
   };
 
@@ -968,7 +980,12 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     vid.volume = volume;
     vid.muted = muted;
     updateBufferedProgress();
-    vid.play().catch(() => {});
+    vid.play().catch(() => {
+      // Mobile browsers (iOS Safari / Chrome strict autoplay) may pause until user taps Play
+      setBuffering(false);
+      setHasFirstFrame(true);
+      setShowControls(true);
+    });
     window.setTimeout(checkBlackVideoCodec, 900);
     window.setTimeout(checkBlackVideoCodec, 2400);
   };
@@ -1015,7 +1032,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   };
 
   const handleCopy = () => {
-    navigator.clipboard?.writeText(directStreamUrl).catch(() => {});
+    navigator.clipboard?.writeText(rawHttpUrl).catch(() => {});
     setCopied(true);
     setTimeout(() => setCopied(false), 1800);
   };
@@ -1035,6 +1052,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   };
 
   const handleSurfaceClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (Date.now() < ignoreNextClickUntilRef.current) return;
     if (locked) {
       bumpControls();
       return;
@@ -1085,34 +1103,41 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     if (locked || !touchStateRef.current || e.touches.length !== 1) return;
     const t = e.touches[0];
     const st = touchStateRef.current;
-    const dx = t.clientX - st.startX;
-    const dy = t.clientY - st.startY;
+    const rawDx = t.clientX - st.startX;
+    const rawDy = t.clientY - st.startY;
+    // Remap axes cleanly when container is CSS-rotated 90deg clockwise on mobile
+    const dx = cssLandscape ? rawDy : rawDx;
+    const dy = cssLandscape ? -rawDx : rawDy;
     const rect = e.currentTarget.getBoundingClientRect();
+    const axisSpanX = cssLandscape ? rect.height : rect.width;
+    const axisSpanY = cssLandscape ? rect.width : rect.height;
 
     if (st.mode === 'none') {
       if (Math.abs(dx) < 14 && Math.abs(dy) < 14) return;
       if (Math.abs(dx) > Math.abs(dy)) {
         st.mode = 'seek';
       } else {
-        const isLeft = st.startX - rect.left < rect.width / 2;
+        const isLeft = cssLandscape
+          ? st.startY - rect.top < rect.height / 2
+          : st.startX - rect.left < rect.width / 2;
         st.mode = isLeft ? 'brightness' : 'volume';
       }
     }
 
     if (st.mode === 'seek') {
-      const secondsPerPixel = Math.max(0.18, (effectiveDuration || 1200) / Math.max(rect.width * 3.5, 600));
+      const secondsPerPixel = Math.max(0.18, (effectiveDuration || 1200) / Math.max(axisSpanX * 3.5, 600));
       const delta = Math.round(dx * secondsPerPixel);
       const target = Math.min(effectiveDuration || Infinity, Math.max(0, st.startTime + delta));
       st.targetTime = target;
       setGestureHud({ type: 'seek', delta: target - st.startTime, target });
     } else if (st.mode === 'volume') {
-      const nextVol = Math.min(1, Math.max(0, st.startVol - dy / Math.max(rect.height * 0.65, 180)));
+      const nextVol = Math.min(1, Math.max(0, st.startVol - dy / Math.max(axisSpanY * 0.65, 180)));
       applyVolume(nextVol);
       setGestureHud({ type: 'volume', value: Math.round(nextVol * 100) });
     } else if (st.mode === 'brightness') {
       const nextBright = Math.min(
         1.5,
-        Math.max(0.3, st.startBright - dy / Math.max(rect.height * 0.65, 180))
+        Math.max(0.3, st.startBright - dy / Math.max(axisSpanY * 0.65, 180))
       );
       applyBrightness(nextBright);
       setGestureHud({ type: 'brightness', value: Math.round(nextBright * 100) });
@@ -1120,7 +1145,13 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   };
 
   const handleTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
+    ignoreNextClickUntilRef.current = Date.now() + 450;
     if (locked) return;
+    if (activeMenu !== 'none') {
+      touchStateRef.current = null;
+      setActiveMenu('none');
+      return;
+    }
     const st = touchStateRef.current;
     touchStateRef.current = null;
 
@@ -1137,14 +1168,23 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     const rect = e.currentTarget.getBoundingClientRect();
     const changed = e.changedTouches[0];
     if (!changed) return;
-    const side: 'left' | 'right' = changed.clientX - rect.left < rect.width / 2 ? 'left' : 'right';
+    const isLeft = cssLandscape
+      ? changed.clientY - rect.top < rect.height / 2
+      : changed.clientX - rect.left < rect.width / 2;
+    const side: 'left' | 'right' = isLeft ? 'left' : 'right';
     const now = Date.now();
     if (now - lastTapRef.current.time < 280 && lastTapRef.current.side === side) {
       lastTapRef.current = { time: 0, side };
       seekBy(side === 'left' ? -10 : 10, side);
     } else {
       lastTapRef.current = { time: now, side };
-      bumpControls();
+      setShowControls((prev) => !prev);
+      if (hideTimerRef.current) window.clearTimeout(hideTimerRef.current);
+      hideTimerRef.current = window.setTimeout(() => {
+        if (videoRef.current && !videoRef.current.paused && activeMenu === 'none') {
+          setShowControls(false);
+        }
+      }, 3200);
     }
   };
 
@@ -1712,7 +1752,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       {!locked && activeMenu !== 'none' && (
         <div
           onClick={(e) => e.stopPropagation()}
-          className="absolute bottom-24 right-3 sm:right-6 z-40 w-72 sm:w-80 rounded-2xl bg-[#181820]/95 p-4 text-white ring-1 ring-white/20 backdrop-blur-xl shadow-2xl space-y-3"
+          className="custom-scroll absolute bottom-20 sm:bottom-24 right-3 sm:right-6 z-40 max-h-[68dvh] overflow-y-auto w-[min(20rem,calc(100%-1.5rem))] rounded-2xl bg-[#181820]/95 p-4 text-white ring-1 ring-white/20 backdrop-blur-xl shadow-2xl space-y-3"
         >
           {activeMenu === 'audio' && (
             <>
@@ -2098,7 +2138,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                   <span>Skip Intro (+85s)</span>
                 </button>
                 <a
-                  href={directStreamUrl}
+                  href={rawHttpUrl}
                   download
                   target="_blank"
                   rel="noopener noreferrer"
@@ -2108,14 +2148,14 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                   <span>Download File</span>
                 </a>
                 <a
-                  href={getVlcUrl(directStreamUrl)}
+                  href={getVlcUrl(rawHttpUrl)}
                   className="flex w-full items-center gap-2 rounded-lg bg-white/10 px-3 py-2 hover:bg-white/15"
                 >
                   <ExternalLink className="h-4 w-4" />
                   <span>Open in VLC Player</span>
                 </a>
                 <a
-                  href={getMxPlayerIntentUrl(directStreamUrl, playback.videoTitle)}
+                  href={getMxPlayerIntentUrl(rawHttpUrl, playback.videoTitle)}
                   className="flex w-full items-center gap-2 rounded-lg bg-white/10 px-3 py-2 hover:bg-white/15"
                 >
                   <ExternalLink className="h-4 w-4" />
@@ -2190,7 +2230,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
           </div>
 
           {/* Minimal Netflix Bottom Bar (evenly spaced, zero clutter on mobile) */}
-          <div className="flex items-center justify-around sm:justify-between gap-1">
+          <div className="flex items-center justify-between sm:justify-between gap-0.5 sm:gap-1">
             <select
               aria-label="Playback speed"
               value={speed}
@@ -2199,11 +2239,11 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                 setSpeed(s);
                 if (videoRef.current) videoRef.current.playbackRate = s;
               }}
-              className="rounded-lg bg-transparent px-2 py-1.5 text-xs font-semibold text-zinc-200 hover:bg-white/10 focus:outline-none"
+              className="rounded-lg bg-transparent px-1 sm:px-2 py-1.5 text-[11px] sm:text-xs font-semibold text-zinc-200 hover:bg-white/10 focus:outline-none"
             >
               {[0.5, 0.75, 1, 1.25, 1.5, 2].map((r) => (
                 <option key={r} value={r} className="bg-zinc-900">
-                  {r}x Speed
+                  {r}x
                 </option>
               ))}
             </select>
@@ -2211,46 +2251,47 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
             <button
               type="button"
               onClick={() => setActiveMenu((m) => (m === 'quality' ? 'none' : 'quality'))}
-              className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
+              className={`flex items-center gap-1 rounded-lg px-1.5 sm:px-2.5 py-1.5 text-[11px] sm:text-xs font-semibold transition ${
                 activeMenu === 'quality' || streamQuality !== 'orig' || forceVideoTranscode
                   ? 'text-[#E50914]'
                   : 'text-zinc-200 hover:bg-white/10'
               }`}
             >
-              <Gauge className="h-4 w-4" />
+              <Gauge className="h-4 w-4 shrink-0" />
               <span>{forceVideoTranscode && streamQuality === 'orig' ? 'H.264' : QUALITY_LABELS[streamQuality]}</span>
             </button>
 
             <button
               type="button"
               onClick={() => setActiveMenu((m) => (m === 'audio' ? 'none' : 'audio'))}
-              className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
+              className={`flex items-center gap-1 rounded-lg px-1.5 sm:px-2.5 py-1.5 text-[11px] sm:text-xs font-semibold transition ${
                 activeMenu === 'audio' ? 'text-[#E50914]' : 'text-zinc-200 hover:bg-white/10'
               }`}
             >
-              <Languages className="h-4 w-4" />
+              <Languages className="h-4 w-4 shrink-0" />
               <span>Audio{probedAudioTracks.length > 1 ? ` (${probedAudioTracks.length})` : ''}</span>
             </button>
 
             <button
               type="button"
               onClick={() => setActiveMenu((m) => (m === 'subtitles' ? 'none' : 'subtitles'))}
-              className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
+              className={`flex items-center gap-1 rounded-lg px-1.5 sm:px-2.5 py-1.5 text-[11px] sm:text-xs font-semibold transition ${
                 activeMenu === 'subtitles' || activeSubId !== 'off' ? 'text-[#E50914]' : 'text-zinc-200 hover:bg-white/10'
               }`}
             >
-              <Subtitles className="h-4 w-4" />
-              <span>Subtitles</span>
+              <Subtitles className="h-4 w-4 shrink-0" />
+              <span className="sm:hidden">CC</span>
+              <span className="hidden sm:inline">Subtitles</span>
             </button>
 
             <button
               type="button"
               onClick={() => setActiveMenu((m) => (m === 'display' ? 'none' : 'display'))}
-              className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
+              className={`flex items-center gap-1 rounded-lg px-1.5 sm:px-2.5 py-1.5 text-[11px] sm:text-xs font-semibold transition ${
                 activeMenu === 'display' || brightness !== 1 ? 'text-amber-400' : 'text-zinc-200 hover:bg-white/10'
               }`}
             >
-              <SlidersHorizontal className="h-4 w-4" />
+              <SlidersHorizontal className="h-4 w-4 shrink-0" />
               <span className="hidden sm:inline">Sound &amp; Light</span>
             </button>
 
@@ -2258,10 +2299,10 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
               <button
                 type="button"
                 onClick={handlePlayNext}
-                className="flex items-center gap-1 rounded-lg bg-[#E50914] px-2.5 py-1.5 text-xs font-bold text-white hover:bg-red-700"
+                className="flex items-center gap-1 rounded-lg bg-[#E50914] px-2 sm:px-2.5 py-1.5 text-[11px] sm:text-xs font-bold text-white hover:bg-red-700"
               >
-                <SkipForward className="h-3.5 w-3.5" />
-                <span>Next Ep</span>
+                <SkipForward className="h-3.5 w-3.5 shrink-0" />
+                <span>Next</span>
               </button>
             )}
           </div>
